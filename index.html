@@ -122,7 +122,11 @@ ls.setItem('ordinal-onboard-seen','1'); /* 新手引导也不再弹，直接落�
 
   </style>
 
-  <link rel="stylesheet" href="dist/app.v33.1.4.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="dist/app.v33.1.4.css">
+  <style>/* 直进主页补丁：任何情况下都不显示开屏 / 口令 / 问卷层 */
+    #ageGate,#quizGate,#passGate{display:none!important;visibility:hidden!important;pointer-events:none!important}
+    html.gate-early .app-shell{display:block!important}
+  </style>
   <script defer src="dist/app.v33.1.4.js" fetchpriority="high"></script>
 
    
