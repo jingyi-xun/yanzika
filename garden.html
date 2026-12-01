@@ -259,6 +259,17 @@ svg.fl{display:block}
     {id:'waterlily',name:'睡莲',  price:800, grow:5400, gain:1300,exp:140, color:'#d9e6f2', petals:8},
     {id:'paeonia', name:'芍药',   price:950, grow:6000, gain:1500,exp:160, color:'#f0a6bd', petals:9},
 
+    {id:'forget',  name:'勿忘我', price:120, grow:1080, gain:200, exp:28,  color:'#9db8e0', petals:5},
+    {id:'dandelion',name:'蒲公英',price:150, grow:1260, gain:250, exp:34,  color:'#f4d67a', petals:11},
+    {id:'bachelor',name:'矢车菊', price:230, grow:1740, gain:365, exp:47,  color:'#7ba7d9', petals:8},
+    {id:'snapdragon',name:'金鱼草',price:270, grow:2100, gain:430, exp:55, color:'#f2a9a2', petals:7},
+    {id:'jasmine', name:'茉莉',   price:290, grow:2280, gain:470, exp:59,  color:'#f5f4ea', petals:5},
+    {id:'yueji',   name:'月季',   price:360, grow:2820, gain:570, exp:70,  color:'#e47a8c', petals:7},
+    {id:'wisteria',name:'紫藤',   price:420, grow:3060, gain:660, exp:78,  color:'#b8a8d8', petals:9},
+    {id:'campanula',name:'风铃草',price:480, grow:3300, gain:740, exp:84,  color:'#a8b8e0', petals:6},
+    {id:'osmanthus',name:'桂花',  price:560, grow:3900, gain:880, exp:96,  color:'#e9cf8a', petals:6},
+    {id:'phalaen', name:'蝴蝶兰', price:660, grow:4500, gain:1040,exp:114, color:'#e7a8c8', petals:6},
+
     /* 杂交种：只能自己配出来，商店不卖 */
     {id:'x_mu',    name:'暮玫瑰',   grow:1500, gain:520, exp:80, color:'#c98aa5', petals:7, kind:'x'},
     {id:'x_ling',  name:'铃兰星',   grow:1600, gain:520, exp:80, color:'#e7ecf7', petals:7, kind:'x'},
@@ -282,7 +293,16 @@ svg.fl{display:block}
     {id:'x_shuangying',name:'双影', grow:1600, gain:540, exp:78, color:'#c6b4e0', petals:8, kind:'x'},
     {id:'x_chuxue',name:'初雪',     grow:1400, gain:470, exp:72, color:'#eef4fb', petals:7, kind:'x'},
     {id:'x_muying',name:'暮樱',     grow:3800, gain:1080,exp:150,color:'#e9bccd', petals:6, kind:'x'},
-    {id:'x_yuehua',name:'月华',     grow:2000, gain:640, exp:96, color:'#d6dbf0', petals:9, kind:'x'},
+    {id:'x_yuehua',name:'月华',     grow:2000, gain:640, exp:96,  color:'#d6dbf0', petals:9, kind:'x'},
+    {id:'x_wangchuan',name:'忘川',  grow:1700, gain:580, exp:84,  color:'#8fa7cf', petals:6, kind:'x'},
+    {id:'x_puying',name:'浮萍',     grow:900,  gain:300, exp:42,  color:'#cfd89a', petals:9, kind:'x'},
+    {id:'x_yanyu', name:'焰语',     grow:1900, gain:620, exp:88,  color:'#ef8a8a', petals:7, kind:'x'},
+    {id:'x_qingsui',name:'青穗',    grow:1600, gain:540, exp:78,  color:'#8aa8d8', petals:8, kind:'x'},
+    {id:'x_xiangxue',name:'香雪',   grow:2400, gain:720, exp:100, color:'#f6f7ee', petals:5, kind:'x'},
+    {id:'x_tengyue',name:'藤月',    grow:3000, gain:860, exp:120, color:'#b0a0d6', petals:9, kind:'x'},
+    {id:'x_lingdang',name:'铃铛花', grow:2100, gain:660, exp:94,  color:'#b2c2e8', petals:6, kind:'x'},
+    {id:'x_jinsu', name:'金粟',     grow:2600, gain:790, exp:108, color:'#f0d48f', petals:8, kind:'x'},
+    {id:'x_dieqi', name:'蝶栖',     grow:3300, gain:980, exp:132, color:'#e09ec0', petals:6, kind:'x'},
 
     /* 隐藏：靠条件触发，不属于杂交 */
     {id:'h_yue',  name:'月见草', grow:3000, gain:1600, exp:200, color:'#dcd4f0', petals:6, kind:'s'},
@@ -292,7 +312,9 @@ svg.fl{display:block}
     {id:'h_yudie',name:'雨蝶',   grow:1900, gain:560,  exp:76,  color:'#a9c4dc', petals:6, kind:'s'},
     {id:'h_ying', name:'萤火草', grow:2600, gain:820,  exp:118, color:'#f2e79a', petals:8, kind:'s'},
     {id:'h_shuang',name:'双色花',grow:3400, gain:1000, exp:140, color:'#d9b8e0', petals:10,kind:'s'},
-    {id:'h_wu',   name:'无名花', grow:4800, gain:900,  exp:120, color:'#c9c3d6', petals:11,kind:'s'}
+    {id:'h_wu',   name:'无名花', grow:4800, gain:900,  exp:120, color:'#c9c3d6', petals:11,kind:'s'},
+    {id:'h_xing', name:'星见花', grow:2600, gain:780,  exp:110, color:'#cfd4f2', petals:7, kind:'s'},
+    {id:'h_yun',  name:'云絮花', grow:2000, gain:620,  exp:86,  color:'#eef1f8', petals:12,kind:'s'}
   ];
   var BYID = {}; F.forEach(function(f){ BYID[f.id] = f; });
   var SAY = {
@@ -306,7 +328,13 @@ svg.fl{display:block}
     lotus:'水里也长成花', tanhua:'只是刚好你在', waterlily:'睡在你旁边', paeonia:'富贵的都是你',
     h_yue:'只在关灯之后开', h_yu:'下雨天才敢出声', h_chen:'天亮了还留着露水',
     h_yuebai:'光太亮就看不见我', h_yudie:'雨一停我就飞走', h_ying:'黑的地方才亮',
-    h_shuang:'一半给你，一半留我', h_wu:'名字还没有，人也没有'
+    h_shuang:'一半给你，一半留我', h_wu:'名字还没有，人也没有',
+    forget:'忘不掉的那些，我替你收着', dandelion:'吹走的那口气，也算数',
+    bachelor:'蓝得不太合群', snapdragon:'话到嘴边又收回去',
+    jasmine:'夏天的晚上都给你', yueji:'每个月都开，不太专一',
+    wisteria:'我慢慢绕上去', campanula:'风一过我就响',
+    osmanthus:'秋天的味道', phalaen:'停在花上不想走',
+    h_xing:'有月亮的时候才认得出来', h_yun:'天上落下来的那一块'
   };
   var SAY_X = ['两朵花的中间态', '大概是它们俩商量好的', '不伦不类，也挺好看', '只在你这块地里开', '配出来的，还没名字'];
   function sayOf(id){
@@ -341,7 +369,16 @@ svg.fl{display:block}
     {a:'tulip',b:'hyacinth', out:'x_shuangying'},
     {a:'lily2',b:'baby',     out:'x_chuxue'},
     {a:'sakura',b:'tanhua',  out:'x_muying'},
-    {a:'paeonia',b:'gardenia',out:'x_yuehua'}
+    {a:'paeonia',b:'gardenia',out:'x_yuehua'},
+    {a:'forget', b:'violet',   out:'x_wangchuan'},
+    {a:'dandelion',b:'clover', out:'x_puying'},
+    {a:'snapdragon',b:'tulip', out:'x_yanyu'},
+    {a:'bachelor',b:'cosmos',  out:'x_qingsui'},
+    {a:'jasmine',b:'gardenia', out:'x_xiangxue'},
+    {a:'wisteria',b:'lav',     out:'x_tengyue'},
+    {a:'campanula',b:'lily',   out:'x_lingdang'},
+    {a:'osmanthus',b:'sun',    out:'x_jinsu'},
+    {a:'phalaen',b:'rose',     out:'x_dieqi'}
   ];
   var RECMAP = {};
   RECIPES.forEach(function(r){ RECMAP[r.a + '+' + r.b] = r.out; RECMAP[r.b + '+' + r.a] = r.out; });
@@ -754,6 +791,8 @@ svg.fl{display:block}
     lines.push('· 雨天收「铃兰」→ 雨铃' + (S.dex['h_yu'] ? ' ✓' : ''));
     lines.push('· 连续 3 天都有收获，再收「满天星」→ 晨露花' + (S.dex['h_chen'] ? ' ✓' : ''));
     lines.push('· 任何一次收获，极小概率开出「无名花」' + (S.dex['h_wu'] ? ' ✓' : ''));
+    lines.push('· 夜里收「勿忘我」→ 星见花' + (S.dex['h_xing'] ? ' ✓' : ''));
+    lines.push('· 大热天收「蒲公英」→ 云絮花' + (S.dex['h_yun'] ? ' ✓' : ''));
     document.getElementById('hidList').innerHTML = lines.join('<br>');
     var sbook = F.map(function(f){
       var has = !!S.dex[f.id];
@@ -1733,6 +1772,8 @@ svg.fl{display:block}
       if (p.seed === 'tanhua' && night && Math.random() < 0.55) mut = 'h_yue';
       else if (p.seed === 'lily' && rain && Math.random() < 0.5) mut = 'h_yu';
       else if (p.seed === 'baby' && S.streak >= 3 && Math.random() < 0.45) mut = 'h_chen';
+      else if (p.seed === 'forget' && night && Math.random() < 0.35) mut = 'h_xing';
+      else if (p.seed === 'dandelion' && weatherKind() === 'hot' && Math.random() < 0.4) mut = 'h_yun';
       else if (Math.random() < 1 / 300) mut = 'h_wu';
     }
 
