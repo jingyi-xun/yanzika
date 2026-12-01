@@ -487,32 +487,94 @@ svg.fl{display:block}
   function plotLevel(i){ return Math.ceil(i / 2); }
 
   /* ---------- 帮忙的人：从站点本地数据里读出所有联系人 ---------- */
+  function namesFromTree(t){
+    var out = [];
+    try {
+      var list = (t && Array.isArray(t.contacts)) ? t.contacts : null;
+      if (!list && t && t.chats && typeof t.chats === 'object') {
+        list = Object.keys(t.chats).map(function(k){ return t.chats[k]; });
+      }
+      (list || []).forEach(function(c){
+        if (!c || typeof c !== 'object') return;
+        var nm = String(c.fixedName || c.name || c.chatName || (c.persona && c.persona.name) || '').trim().slice(0, 8);
+        if (nm && nm !== '未命名' && out.indexOf(nm) < 0) out.push(nm);
+      });
+    } catch (e) {}
+    return out.slice(0, 3);
+  }
+
   function taNames(){
     var out = [];
+    try {
+      var c0 = JSON.parse(localStorage.getItem('jy-ta-names') || '[]');
+      if (Array.isArray(c0) && c0.length) out = c0.slice(0, 3);
+    } catch (e) {}
     try {
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
         if (!k || k.indexOf('ordinal') !== 0) continue;
         var v = localStorage.getItem(k);
-        if (!v || v.length < 60 || v.indexOf('chats') < 0) continue;
-        var o = JSON.parse(v);
-        var chats = o && o.chats;
-        if (!chats) continue;
-        var ids = Object.keys(chats);
-        for (var j = 0; j < ids.length; j++) {
-          var c = chats[ids[j]];
-          var nm = c && (c.name || c.nick || (c.persona && c.persona.name));
-          nm = nm && String(nm).trim().slice(0, 8);
-          if (nm && out.indexOf(nm) < 0) out.push(nm);
-          if (out.length >= 3) break;
-        }
-        if (out.length >= 3) break;
+        if (!v || v.length < 60) continue;
+        if (v.indexOf('contacts') < 0 && v.indexOf('chats') < 0) continue;
+        var o = null;
+        try { o = JSON.parse(v); } catch (e) { continue; }
+        var ns = namesFromTree(o);
+        if (ns.length) { out = ns; break; }
       }
     } catch (e) {}
     if (!out.length && S && S.mates && S.mates.length) out = S.mates.slice();
     if (!out.length) out = ['TA'];
     return out;
   }
+
+  /* 主站把数据存在 IndexedDB（ordinal-db / data / 'all'），这里读一次联系人名字 */
+  var _taBooted = false;
+  function bootTaNames(){
+    if (_taBooted) return;
+    _taBooted = true;
+    if (!window.indexedDB) return;
+    var apply = function(ns){
+      if (!ns || !ns.length) return;
+      try { localStorage.setItem('jy-ta-names', JSON.stringify(ns)); } catch (e) {}
+      if (S) { S.mates = ns; save(); }
+      renderAll();
+    };
+    var readDb = function(){
+      var rq = null;
+      try { rq = indexedDB.open('ordinal-db'); } catch (e) { return; }
+      rq.onupgradeneeded = function(){
+        try { rq.transaction.abort(); } catch (e) {}
+        try { rq.result && rq.result.close(); } catch (e) {}
+      };
+      rq.onerror = function(){};
+      rq.onsuccess = function(){
+        var db = rq.result;
+        try {
+          if (!db.objectStoreNames || !db.objectStoreNames.contains('data')) { db.close(); return; }
+          var tx = db.transaction('data', 'readonly');
+          var g = tx.objectStore('data').get('all');
+          g.onsuccess = function(){
+            try {
+              var ns = namesFromTree(g.result);
+              if (ns.length) apply(ns);
+            } catch (e) {}
+            try { db.close(); } catch (e) {}
+          };
+          g.onerror = function(){ try { db.close(); } catch (e) {} };
+        } catch (e) { try { db.close(); } catch (e2) {} }
+      };
+    };
+    try {
+      if (indexedDB.databases) {
+        indexedDB.databases().then(function(list){
+          if ((list || []).some(function(d){ return d && d.name === 'ordinal-db'; })) readDb();
+        }).catch(readDb);
+      } else {
+        readDb();
+      }
+    } catch (e) { readDb(); }
+  }
+
   function mates(){
     var n = taNames();
     if (!n.length) n = ['TA'];
@@ -2258,6 +2320,7 @@ svg.fl{display:block}
   };
 
   S = load();
+  bootTaNames();
   autoVisit();
   save();
   window.__jyGarden = { get S(){ return S; }, save: save, taVisit: taVisit, renderAll: renderAll };
