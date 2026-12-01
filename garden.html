@@ -27,7 +27,7 @@ body.night .stat .k{color:#8d949e}
 .buff{font-size:11px;padding:4px 9px;border-radius:12px;background:#e8efe3;color:#4f6b49}
 body.night .buff{background:#2c3a2e;color:#a8c39c}
 .tabs{display:flex;gap:5px;margin:2px 0 11px}
-.tab{flex:1;text-align:center;padding:9px 0;border-radius:12px;background:#efedE7;font-size:12.5px;color:#6b665c}
+.tab{flex:1;text-align:center;padding:9px 0;border-radius:12px;background:#efedE7;font-size:12px;color:#6b665c}
 .tab.on{background:#4a6b4f;color:#fff}
 body.night .tab{background:#2c313a;color:#c9cfc7}
 body.night .tab.on{background:#5d7f60;color:#fff}
@@ -107,6 +107,12 @@ body.night #tasks>div{background:#2a2f37!important}
 body.night .bar{background:#39424c}
 body.night #tasks>div>div>div>div .bar{background:#39424c}
 body.night #tasks>div>div{border-color:#333941!important}
+.card{background:#fff;border-radius:14px;padding:12px;box-shadow:0 2px 8px rgba(60,50,30,.06)}
+body.night .card{background:#2a2f37}
+.cell{text-align:center;padding:5px 0;border-radius:9px;font-size:10.5px;color:#a9a294;line-height:1.5}
+.cell.today{background:#eef3ea;color:#4a6b4f}
+body.night .cell.today{background:#333f36;color:#cfe0cf}
+.cell .dot{width:9px;height:9px;border-radius:50%;margin:0 auto}
 svg.fl{display:block}
 </style>
 </head>
@@ -130,6 +136,7 @@ svg.fl{display:block}
     <div class="tab" data-v="dex">图鉴</div>
     <div class="tab" data-v="shop">商店</div>
     <div class="tab" data-v="bouquet">花束</div>
+    <div class="tab" data-v="cal">日历</div>
   </div>
 
   <div id="viewGarden">
@@ -148,6 +155,22 @@ svg.fl{display:block}
   </div>
 
   <div id="viewShop" style="display:none"><div id="shop"></div></div>
+
+  <div id="viewCal" style="display:none">
+    <div class="sec">花期日历 <span style="font-size:11px;color:#a9a294" id="calHint"></span></div>
+    <div class="card">
+      <div id="calHead" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:10.5px;color:#a9a294;text-align:center"></div>
+      <div id="calGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:5px"></div>
+    </div>
+    <div class="sec">今日之花</div>
+    <div class="card" id="calToday"></div>
+    <div class="sec">说明</div>
+    <div style="font-size:11.5px;color:#9a948a;line-height:1.85">
+      · 每格下面那颗小圆点，就是那天开的花。<br>
+      · 只有「今天」能摘一次，摘到 1 颗当日花的种子。<br>
+      · 过去的格子补不了，明天记得回来。
+    </div>
+  </div>
 
   <div id="viewBouquet" style="display:none"><div id="bouquet"></div></div>
 
@@ -683,6 +706,22 @@ svg.fl{display:block}
     if ((d[id] || 0) < t.need) { toast('还没做完'); return; }
     d.got[id] = 1;
     S.coins += t.coin;
+    var allDone = TASKS.every(function(x){ return d.got[x.id]; });
+    if (allDone && S.lastClearDay !== d.d) {
+      S.clearStreak = (S.lastClearDay === yesterdayKey()) ? (S.clearStreak || 0) + 1 : 1;
+      S.lastClearDay = d.d;
+      if (S.clearStreak > 0 && S.clearStreak % 7 === 0) {
+        S.coins += 300;
+        S.bag['h_shuang'] = (S.bag['h_shuang'] || 0) + 1;
+        logAdd('连续 ' + S.clearStreak + ' 天把小事都做完了，收到 1 颗双色花种子');
+        save(); renderAll();
+        toast('连续 ' + S.clearStreak + ' 天全清：双色花种子 + 300 花露');
+        return;
+      }
+      save(); renderAll();
+      toast('领到 ' + t.coin + ' 花露 · 今天三样都清了');
+      return;
+    }
     save(); renderAll();
     toast('领到 ' + t.coin + ' 花露');
   }
@@ -702,7 +741,62 @@ svg.fl{display:block}
     }).join('');
     box.innerHTML = '<div style="font-size:11.5px;color:#8b857a;margin:12px 2px 2px">今日小事（每天零点换新）</div>' +
       '<div style="background:#fff;border-radius:14px;padding:4px 12px 8px;box-shadow:0 2px 8px rgba(60,50,30,.06);color:inherit">' +
-      rows + '</div>';
+      rows +
+      '<div style="border-top:1px solid #f2efe8;padding-top:8px;margin-top:2px;font-size:11px;color:#9a948a">' +
+        (function(){
+          var st = S.clearStreak || 0;
+          if (S.lastClearDay !== todayKey() && S.lastClearDay !== yesterdayKey()) st = 0;
+          var left = 7 - (st % 7);
+          return st ? ('已连续全清 ' + st + ' 天 · 再 ' + left + ' 天拿双色花种子')
+                    : '三样全清一次，就算「全清 1 天」；连满 7 天得隐藏种子';
+        })() + '</div></div>';
+  }
+
+
+  /* ---------- 花期日历 ---------- */
+  var BLOOM_POOL = F.filter(function(f){ return !f.kind; });
+  function bloomOf(d){
+    var key = d.getFullYear() * 372 + (d.getMonth() + 1) * 31 + d.getDate();
+    var i = (key * 7 + d.getDay() * 3) % BLOOM_POOL.length;
+    return BLOOM_POOL[Math.abs(i) % BLOOM_POOL.length];
+  }
+  function claimBloom(){
+    var b = bloomOf(new Date());
+    if (S.bloomDay === todayKey()) { toast('今天的已经摘过了'); return; }
+    S.bloomDay = todayKey();
+    S.bag[b.id] = (S.bag[b.id] || 0) + 1;
+    logAdd('在花期日历上摘到 1 颗' + b.name + '种子');
+    save(); renderAll();
+    toast('摘到' + b.name + ' · 花语：' + sayOf(b.id));
+  }
+  function renderCal(){
+    var grid = document.getElementById('calGrid'), head = document.getElementById('calHead');
+    if (!grid) return;
+    head.innerHTML = ['日','一','二','三','四','五','六'].map(function(w){
+      return '<div>' + w + '</div>'; }).join('');
+    var now = new Date(), y = now.getFullYear(), m = now.getMonth();
+    var first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+    var tk = todayKey(), cells = '';
+    for (var i = 0; i < first; i++) cells += '<div class="cell"></div>';
+    for (var d = 1; d <= days; d++) {
+      var dt = new Date(y, m, d);
+      var b = bloomOf(dt);
+      var isT = (todayKey(dt) === tk);
+      cells += '<div class="cell' + (isT ? ' today' : '') + '"' + (isT ? ' data-act="bloom"' : '') + '>' +
+        '<div>' + d + '</div>' +
+        '<div class="dot" style="background:' + b.color + '"></div></div>';
+    }
+    grid.innerHTML = cells;
+    var today = bloomOf(now);
+    var got = (S.bloomDay === tk);
+    document.getElementById('calHint').textContent = (m + 1) + ' 月 · ' + (got ? '今天摘过了' : '今天还能摘一次');
+    document.getElementById('calToday').innerHTML =
+      '<div style="display:flex;align-items:center;gap:12px">' + svgFlower(today.color, today.petals, 40) +
+      '<div style="flex:1"><div style="font-size:13px">' + today.name + '</div>' +
+      '<div style="font-size:11.5px;color:#a9a294;line-height:1.4">' + sayOf(today.id) + '</div></div>' +
+      (got ? '<span style="font-size:11.5px;color:#9a948a">已摘</span>'
+           : '<button class="buy" data-act="bloom" style="padding:7px 12px;font-size:11.5px">摘一颗</button>') +
+      '</div>';
   }
 
   /* ---------- 花园日记 & TA 留言 ---------- */
@@ -835,13 +929,14 @@ svg.fl{display:block}
     if (view === 'garden') { renderPlots(); renderDeco(); renderNote(); renderDiary(); renderTasks(); }
     else if (view === 'dex') renderDex();
     else if (view === 'shop') renderShop();
-    else renderBouquet();
+    else if (view === 'bouquet') renderBouquet();
+    else renderCal();
     renderHelperBtn();
   }
 
   function switchView(v){
     view = v;
-    ['garden','dex','shop','bouquet'].forEach(function(k){
+    ['garden','dex','shop','bouquet','cal'].forEach(function(k){
       document.getElementById('view' + k.charAt(0).toUpperCase() + k.slice(1)).style.display = (k === v ? '' : 'none');
     });
     var tabs = document.querySelectorAll('.tab');
@@ -1050,7 +1145,13 @@ svg.fl{display:block}
     S.bouq[id]--;
     var b = BOUQUETS.filter(function(x){ return x.id === id; })[0];
     var pool = BOUQ_REPLY[id] || ['收下了，谢谢你。'];
-    noteAdd(who, pool[Math.floor(Math.random() * pool.length)]);
+    var ms = mates(), mi = ms.indexOf(who);
+    var tone = (mi <= 0)
+      ? ['谢谢你…我放在最显眼的地方。', '（他把花插进瓶子，看了很久）', '你挑的花，我认得出来。']
+      : ['行，我收下了，别再买第二束。', '放桌上了，刚好挡着那盏灯。', '下次我送回来。'];
+    var say = (Math.random() < 0.5) ? tone[Math.floor(Math.random() * tone.length)]
+                                    : pool[Math.floor(Math.random() * pool.length)];
+    noteAdd(who, say);
     logAdd('你把「' + b.name + '」送给了' + who);
     save(); closeSheet(); renderAll();
     toast('把「' + b.name + '」给了' + who);
@@ -1145,6 +1246,7 @@ svg.fl{display:block}
       if (act === 'sendbouq') { sendBouquet(b.getAttribute('data-id')); return; }
       if (act === 'sendto') { doSend(b.getAttribute('data-id'), b.getAttribute('data-who')); return; }
       if (act === 'task') { claimTask(b.getAttribute('data-id')); return; }
+      if (act === 'bloom') { claimBloom(); return; }
     }
     if (t === maskEl) closeSheet();
   });
