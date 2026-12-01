@@ -350,7 +350,14 @@ svg.fl{display:block}
     {id:'b_sun',    name:'晴日捧花', need:{sun:3, tulip:1, cosmos:1},buff:{k:'grow', v:0.3,  min:30}, desc:'生长 +30%，30 分钟'},
     {id:'b_night',  name:'夜之信',   need:{rose:2, h_yue:1},         buff:{k:'grow', v:0.4,  min:25}, desc:'生长 +40%，25 分钟'},
     {id:'b_star',   name:'星愿',     need:{sakura:2, baby:3, lily:1},buff:{k:'gain', v:0.35, min:45}, desc:'收获花露 +35%，45 分钟'},
-    
+    {id:'b_first',  name:'初见',     need:{daisy:1, tulip:1, rose:1},  buff:{k:'grow', v:0.25, min:25}, desc:'生长 +25%，25 分钟'},
+    {id:'b_moss',   name:'苔色小束', need:{clover:3, violet:2},        buff:{k:'grow', v:0.35, min:35}, desc:'生长 +35%，35 分钟'},
+    {id:'b_lav',    name:'薰风',     need:{lav:3, freesia:2},           buff:{k:'grow', v:0.3,  min:40}, desc:'生长 +30%，40 分钟'},
+    {id:'b_tea',    name:'茶白',     need:{camellia:2, gardenia:2},     buff:{k:'gain', v:0.2,  min:60}, desc:'收获花露 +20%，60 分钟'},
+    {id:'b_fire',   name:'夕照',     need:{sun:2, cosmos:2},            buff:{k:'gain', v:0.3,  min:40}, desc:'收获花露 +30%，40 分钟'},
+    {id:'b_white',  name:'白露集',   need:{lily2:2, baby:2, h_chen:1},  buff:{k:'gain', v:0.25, min:50}, desc:'收获花露 +25%，50 分钟（含晨露花）'},
+    {id:'b_rain',   name:'雨笺',     need:{h_yu:1, lily:2, iris:1},     buff:{k:'grow', v:0.45, min:45}, desc:'生长 +45%，45 分钟（含雨铃）'},
+    {id:'b_moon',   name:'月下',     need:{h_yuebai:1, waterlily:2, lotus:2}, buff:{k:'grow', v:0.7, min:30}, desc:'生长 +70%，30 分钟（含月光百合）'}
   ];
 
   var S = null, hybSel = [], duoDone = 0;
@@ -1353,16 +1360,22 @@ svg.fl{display:block}
     if (fertDone) bits.push('施了一株肥');
     logAdd(who + ' 来过：' + (bits.length ? bits.join('、') : '看了看花'), stamp);
   }
+  function visitGap(){
+    /* 3 ~ 7 小时之间随机，不固定 */
+    return (3 * 60 + Math.floor(Math.random() * 240)) * 60000;
+  }
   function autoVisit(){
     var now = Date.now();
-    if (!S.helperAt) { S.helperAt = now; save(); return 0; }
-    var n = Math.floor((now - S.helperAt) / HELPER_CD);
-    if (n <= 0) return 0;
-    n = Math.min(n, 3);
-    for (var k = 0; k < n; k++) taVisit(now, pickMate(), S.helperAt + (k + 1) * HELPER_CD);
-    S.helperAt += n * HELPER_CD;
-    if (S.helperAt < now - HELPER_CD) S.helperAt = now;
-    save(); return n;
+    if (!S.helperAt || S.helperAt - now > 8 * 60 * 60000) {
+      S.helperAt = now + visitGap();
+      save(); return 0;
+    }
+    if (now < S.helperAt) return 0;
+    var who = pickMate();
+    taVisit(now, who, S.helperAt);
+    logAdd(who + ' 自己来了（没提前说）');
+    S.helperAt = now + visitGap();
+    save(); return 1;
   }
 
   function renderAll(){
@@ -1536,16 +1549,16 @@ svg.fl{display:block}
   function renderHelperBtn(){
     var btn = document.getElementById('btnHelper');
     if (!btn) return;
-    var left = S.helperAt + HELPER_CD - Date.now();
-    if (left > 0) {
-      var d = new Date(S.helperAt + HELPER_CD);
-      btn.textContent = '下一位约 ' + clockOf(d.getTime()) + ' 来（自动）';
-    } else {
-      btn.textContent = '喊 ' + matesLabel() + ' 来一趟';
+    var now = Date.now();
+    if (now - lastCall < CALL_CD) {
+      btn.textContent = '刚喊过 · 再等 ' + Math.ceil((CALL_CD - (now - lastCall)) / 60000) + ' 分钟';
+      btn.disabled = true;
+      return;
     }
     btn.disabled = false;
+    btn.textContent = '喊 TA 来（随时）';
   }
-  var CALL_CD = 60 * 60 * 1000;
+  var CALL_CD = 10 * 60 * 1000;
   var lastCall = 0;
   function callHelper(){
     var now = Date.now();
@@ -1553,11 +1566,30 @@ svg.fl{display:block}
       toast('刚喊过，再等 ' + Math.ceil((CALL_CD - (now - lastCall)) / 60000) + ' 分钟');
       return;
     }
-    var who = pickMate();
-    taVisit(now, who);
+    document.getElementById('shT').textContent = '想让谁来';
+    document.getElementById('shH').textContent = '喊一声他就来，不用等那个不固定的时间。来了会浇水、收花，也会进自己房间留一条记录。';
+    document.getElementById('shBody').innerHTML = mates().map(function(n){
+      var here = inRoom(n);
+      return '<div class="pick"><div class="pm"><div class="pn">' + n + '</div>' +
+        '<div class="pd">' + (here ? '他的房间还开着' : '喊他来一趟') + '</div></div>' +
+        '<button data-act="callwho" data-who="' + n + '">' + (here ? '再喊一声' : '喊') + '</button></div>';
+    }).join('');
+    maskEl.classList.add('on');
+  }
+  function doCall(who){
+    var now = Date.now();
+    if (now - lastCall < CALL_CD) {
+      closeSheet();
+      toast('刚喊过，再等 ' + Math.ceil((CALL_CD - (now - lastCall)) / 60000) + ' 分钟');
+      return;
+    }
     lastCall = now;
-    save(); renderAll();
-    toast(who + ' 来过了');
+    taVisit(now, who, now);
+    var r = roomOf(who);
+    r.log.unshift({t: now, s: '你喊了他，他就来了'});
+    logAdd('你喊了 ' + who + ' 来一趟');
+    save(); closeSheet(); renderAll();
+    toast(who + ' 来了，就在他自己的房间');
   }
 
   /* ---------- 花束 ---------- */
@@ -1567,7 +1599,15 @@ svg.fl{display:block}
     b_sun:    ['摆在窗台上晒了一下。', '这个颜色，我留着。'],
     b_night:  ['这个我放在床头了。', '嗯…我今晚早点睡。'],
     b_star:   ['我把它挂在灯下面了。', '星愿收到了，替你许了一个。'],
-    b_ta:     ['你留着吧，别随手放。', '这束是我包的，认得出。']
+    b_ta:     ['你留着吧，别随手放。', '这束是我包的，认得出。'],
+    b_first:  ['第一束给我？收下了。', '放在那儿吧，我看得到。'],
+    b_moss:   ['颜色很闷，我喜欢。', '三叶草的味道有点甜。'],
+    b_lav:    ['这束留着，闻着能睡着。', '我把薰衣草搁在枕头边了。'],
+    b_tea:    ['茶香味，像谁家窗台。', '白花我不常收，这次收了。'],
+    b_fire:   ['太阳晒过的味道。', '摆在窗边正好。'],
+    b_white:  ['有露水的那朵也在？', '这束干净，我插瓶里了。'],
+    b_rain:   ['雨天摘的？怪不得凉。', '铃兰响了是好事。'],
+    b_moon:   ['月光百合？你舍得。', '这个只有在夜里才好看。']
   };
   function sendBouquet(id){
     if (!(S.bouq[id] > 0)) { toast('先做一束出来'); return; }
@@ -1700,6 +1740,7 @@ svg.fl{display:block}
       if (act === 'takeflower') { takeFlower(b.getAttribute('data-id'), b.getAttribute('data-who'), +b.getAttribute('data-idx')); return; }
       if (act === 'leavemsg') { leaveMsg(b.getAttribute('data-who')); return; }
       if (act === 'pack') { packBouquet(b.getAttribute('data-who')); return; }
+      if (act === 'callwho') { doCall(b.getAttribute('data-who')); return; }
       if (act === 'sendta') { sendTaBouquet(+b.getAttribute('data-idx'), b.getAttribute('data-who')); return; }
     }
     if (t === maskEl) closeSheet();
