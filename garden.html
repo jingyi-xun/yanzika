@@ -103,6 +103,10 @@ body.night .sheet{background:#242a31;color:#e8e6e1}
 .toast.on{opacity:1;transform:translateX(-50%) translateY(-4px)}
 #taNote{color:#3a362f}
 body.night #taNote{background:#2a2f37!important;color:#e8e6e1!important}
+body.night #tasks>div{background:#2a2f37!important}
+body.night .bar{background:#39424c}
+body.night #tasks>div>div>div>div .bar{background:#39424c}
+body.night #tasks>div>div{border-color:#333941!important}
 svg.fl{display:block}
 </style>
 </head>
@@ -119,6 +123,7 @@ svg.fl{display:block}
     <div class="stat"><div class="k">连续收获</div><div class="v" id="sStreak">0 天</div></div>
   </div>
   <div class="buffs" id="buffs"></div>
+  <div id="tasks"></div>
 
   <div class="tabs">
     <div class="tab on" data-v="garden">花园</div>
@@ -249,6 +254,27 @@ svg.fl{display:block}
     {id:'h_wu',   name:'无名花', grow:4800, gain:900,  exp:120, color:'#c9c3d6', petals:11,kind:'s'}
   ];
   var BYID = {}; F.forEach(function(f){ BYID[f.id] = f; });
+  var SAY = {
+    daisy:'藏在心里的喜欢', clover:'想和你一起走运', violet:'我一直在你看不见的地方',
+    tulip:'想说的话都在这朵花里', baby:'一点点也算数', carnation:'记得回家吃饭',
+    sun:'我朝着你的方向', cosmos:'安静地把日子过好', lily2:'干干净净地喜欢你',
+    rose:'别装不懂', hyacinth:'昨天没说完的话', lav:'等你回头看一眼',
+    iris:'我把路指向你', freesia:'轻轻地，不吵你', lily:'让我靠一会儿',
+    eustoma:'我把话咽回去了', camellia:'冬天也开给你看', gardenia:'只在你身上闻得到',
+    hydra:'心事太多，挤成一团', hibiscus:'一天只开一次', sakura:'过期也好看',
+    lotus:'水里也长成花', tanhua:'只是刚好你在', waterlily:'睡在你旁边', paeonia:'富贵的都是你',
+    h_yue:'只在关灯之后开', h_yu:'下雨天才敢出声', h_chen:'天亮了还留着露水',
+    h_yuebai:'光太亮就看不见我', h_yudie:'雨一停我就飞走', h_ying:'黑的地方才亮',
+    h_shuang:'一半给你，一半留我', h_wu:'名字还没有，人也没有'
+  };
+  var SAY_X = ['两朵花的中间态', '大概是它们俩商量好的', '不伦不类，也挺好看', '只在你这块地里开', '配出来的，还没名字'];
+  function sayOf(id){
+    if (SAY[id]) return SAY[id];
+    var n = 0;
+    for (var i = 0; i < id.length; i++) n += id.charCodeAt(i);
+    return SAY_X[n % SAY_X.length];
+  }
+
 
   /* 杂交配方：两株成熟的花相邻进行杂交 */
   var RECIPES = [
@@ -338,6 +364,7 @@ svg.fl{display:block}
   }
   function mates(){
     var n = taNames();
+    if (!n.length) n = ['TA'];
     if (S && (!S.mates || S.mates.join('|') !== n.join('|'))) { S.mates = n; save(); }
     return n;
   }
@@ -560,6 +587,7 @@ svg.fl{display:block}
       var mat = S.mat[s.id] || 0;
       html += '<div class="dxi">' + svgFlower(s.color, s.petals, 30) +
         '<div class="cap">' + s.name + '</div>' +
+        '<div class="cap" style="color:#a9a294;font-size:10.5px;line-height:1.35">' + sayOf(s.id) + '</div>' +
         '<div class="cap" style="color:#a9a294">收 ' + d.n + (mat ? ' · 存' + mat : '') + '</div></div>';
     });
     box.innerHTML = html;
@@ -616,7 +644,8 @@ svg.fl{display:block}
       var made = S.bouq[b.id] || 0;
       html += '<div class="it"><div class="sm"><div class="sn">' + b.name + (made ? ' ·做过 ' + made + ' 次' : '') + '</div>' +
         '<div class="sd">' + b.desc + '<br>' + needTxt.join(' · ') + '</div></div>' +
-        '<button class="buy' + (can ? '' : '') + '" data-act="bouq" data-id="' + b.id + '"' + (can ? '' : ' disabled') + '>做一束</button></div>';
+        '<button class="buy' + (can ? '' : '') + '" data-act="bouq" data-id="' + b.id + '"' + (can ? '' : ' disabled') + '>做一束</button>' +
+        (made ? '<button class="buy on" data-act="sendbouq" data-id="' + b.id + '">送</button>' : '') + '</div>';
     });
     html += '<div class="sec">库存花材</div>';
     var mats = [];
@@ -625,6 +654,56 @@ svg.fl{display:block}
     box.innerHTML = html;
   }
 
+
+
+  /* ---------- 每日任务 ---------- */
+  var TASKS = [
+    {id:'water', name:'给花浇水', need:5, coin:60, txt:'浇 5 株'},
+    {id:'harvest', name:'收花', need:2, coin:80, txt:'收 2 株'},
+    {id:'fert', name:'施肥', need:2, coin:100, txt:'施 2 次肥'}
+  ];
+  function ensureDay(){
+    if (!S.day || typeof S.day !== 'object') S.day = {};
+    if (S.day.d !== todayKey()) {
+      S.day = {d: todayKey(), water:0, harvest:0, fert:0, got:{}};
+    }
+    if (!S.day.got) S.day.got = {};
+    return S.day;
+  }
+  function bump(k, n){
+    var d = ensureDay();
+    d[k] = (d[k] || 0) + (n == null ? 1 : n);
+    save();
+  }
+  function claimTask(id){
+    var d = ensureDay();
+    var t = TASKS.filter(function(x){ return x.id === id; })[0];
+    if (!t) return;
+    if (d.got[id]) { toast('今天这份已经领过了'); return; }
+    if ((d[id] || 0) < t.need) { toast('还没做完'); return; }
+    d.got[id] = 1;
+    S.coins += t.coin;
+    save(); renderAll();
+    toast('领到 ' + t.coin + ' 花露');
+  }
+  function renderTasks(){
+    var box = document.getElementById('tasks');
+    if (!box) return;
+    var d = ensureDay();
+    var rows = TASKS.map(function(t){
+      var get = Math.min(t.need, d[t.id] || 0), done = get >= t.need, got = d.got[t.id];
+      return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #f2efe8">' +
+        '<div style="flex:1;min-width:0"><div style="font-size:12.5px">' + t.name +
+        ' <span style="color:#9a948a">' + get + '/' + t.need + '</span></div>' +
+        '<div class="bar" style="margin-top:4px"><i style="width:' + (get / t.need * 100).toFixed(0) + '%"></i></div></div>' +
+        (got ? '<span style="font-size:11.5px;color:#9a948a">已领取</span>'
+          : '<button class="buy" style="padding:6px 10px;font-size:11.5px" data-act="task" data-id="' + t.id + '"' +
+            (done ? '' : ' disabled') + '>领 ' + t.coin + '</button>') + '</div>';
+    }).join('');
+    box.innerHTML = '<div style="font-size:11.5px;color:#8b857a;margin:12px 2px 2px">今日小事（每天零点换新）</div>' +
+      '<div style="background:#fff;border-radius:14px;padding:4px 12px 8px;box-shadow:0 2px 8px rgba(60,50,30,.06);color:inherit">' +
+      rows + '</div>';
+  }
 
   /* ---------- 花园日记 & TA 留言 ---------- */
   function logAdd(txt, t){
@@ -724,7 +803,15 @@ svg.fl{display:block}
       q.wateredAt = Math.max(q.wateredAt, now - 1);
       q.fert = 1; fertDone = 1; break;
     }
-    noteAdd(who, NOTE_POOL[Math.floor(Math.random() * NOTE_POOL.length)], stamp);
+    var gift = '';
+    if (Math.random() < 0.3) {
+      var pool = F.filter(function(f){ return f.price && f.price <= 260; });
+      var g = pool[Math.floor(Math.random() * pool.length)];
+      S.bag[g.id] = (S.bag[g.id] || 0) + 1;
+      gift = g.name;
+      logAdd(who + ' 留下了 1 颗' + g.name + '种子', stamp);
+    }
+    noteAdd(who, gift ? ('路过看到' + gift + '的种子，觉得你会喜欢。') : NOTE_POOL[Math.floor(Math.random() * NOTE_POOL.length)], stamp);
     var bits = [];
     if (n) bits.push('浇了 ' + n + ' 株');
     if (pestDone) bits.push('赶走 ' + pestDone + ' 处小虫');
@@ -745,7 +832,7 @@ svg.fl{display:block}
 
   function renderAll(){
     renderHead();
-    if (view === 'garden') { renderPlots(); renderDeco(); renderNote(); renderDiary(); }
+    if (view === 'garden') { renderPlots(); renderDeco(); renderNote(); renderDiary(); renderTasks(); }
     else if (view === 'dex') renderDex();
     else if (view === 'shop') renderShop();
     else renderBouquet();
@@ -782,7 +869,7 @@ svg.fl{display:block}
     var c = calc(p, Date.now());
     if (c.dead) { toast('已经枯萎了'); return; }
     if (c.water >= 99.5) { toast('还是湿的'); return; }
-    p.wateredAt = Date.now(); save(); renderAll();
+    p.wateredAt = Date.now(); bump('water', 1); save(); renderAll();
   }
 
   function waterAll(silent){
@@ -793,6 +880,7 @@ svg.fl{display:block}
       if (c.dead || c.water >= 99.5) continue;
       p.wateredAt = now; n++;
     }
+    if (n) bump('water', n);
     save(); renderAll();
     if (!silent) toast(n ? ('给 ' + n + ' 株浇了水') : '都还是湿的');
     return n;
@@ -807,6 +895,7 @@ svg.fl{display:block}
     p.plantedAt -= Math.round(seed.grow * (1 - c.ratio) * 1000 * FERT_RATE / speedMul());
     p.wateredAt = Math.max(p.wateredAt, now - 1);
     p.fert = 1; S.coins -= FERT_COST;
+    bump('fert', 1);
     save(); renderAll();
     if (!silent) toast('施肥了，会快一些');
     return 1;
@@ -836,10 +925,11 @@ svg.fl{display:block}
     d.n++;
     S.mat[dexId] = (S.mat[dexId] || 0) + 1;
 
+    if (!silents) bump('harvest', 1);
     if (mut) {
-      toast('★ 开出隐藏花「' + BYID[mut].name + '」，图鉴 +1');
+      toast('★ 开出「' + BYID[mut].name + '」：' + sayOf(mut));
     } else if (!silents) {
-      toast('收下' + seed.name + '，+' + Math.round(gain) + ' 花露');
+      toast('收下' + seed.name + '，+' + Math.round(gain) + ' 花露 · 花语：' + sayOf(seed.id));
     }
 
     var today = todayKey();
@@ -935,6 +1025,37 @@ svg.fl{display:block}
   }
 
   /* ---------- 花束 ---------- */
+
+  var BOUQ_REPLY = {
+    b_spring: ['放在桌上了，今天有点春天。', '收下了，谢谢你记得。'],
+    b_sun:    ['摆在窗台上晒了一下。', '这个颜色，我留着。'],
+    b_night:  ['这个我放在床头了。', '嗯…我今晚早点睡。'],
+    b_star:   ['我把它挂在灯下面了。', '星愿收到了，替你许了一个。']
+  };
+  function sendBouquet(id){
+    if (!(S.bouq[id] > 0)) { toast('先做一束出来'); return; }
+    var b = BOUQUETS.filter(function(x){ return x.id === id; })[0];
+    var list = mates().map(function(n){
+      return '<div class="pick"><div class="pm"><div class="pn">' + n + '</div>' +
+        '<div class="pd">把「' + b.name + '」送给他</div></div>' +
+        '<button data-act="sendto" data-id="' + id + '" data-who="' + n + '">送</button></div>';
+    }).join('');
+    document.getElementById('shT').textContent = '送给谁';
+    document.getElementById('shH').textContent = '送出一束后他会回一句话，记在花园日记里。';
+    document.getElementById('shBody').innerHTML = list;
+    document.getElementById('mask').classList.add('on');
+  }
+  function doSend(id, who){
+    if (!(S.bouq[id] > 0)) { closeSheet(); return; }
+    S.bouq[id]--;
+    var b = BOUQUETS.filter(function(x){ return x.id === id; })[0];
+    var pool = BOUQ_REPLY[id] || ['收下了，谢谢你。'];
+    noteAdd(who, pool[Math.floor(Math.random() * pool.length)]);
+    logAdd('你把「' + b.name + '」送给了' + who);
+    save(); closeSheet(); renderAll();
+    toast('把「' + b.name + '」给了' + who);
+  }
+
   function makeBouquet(id){
     var b = BOUQUETS.filter(function(x){ return x.id === id; })[0];
     if (!b) return;
@@ -1021,6 +1142,9 @@ svg.fl{display:block}
         return;
       }
       if (act === 'bouq') { makeBouquet(b.getAttribute('data-id')); return; }
+      if (act === 'sendbouq') { sendBouquet(b.getAttribute('data-id')); return; }
+      if (act === 'sendto') { doSend(b.getAttribute('data-id'), b.getAttribute('data-who')); return; }
+      if (act === 'task') { claimTask(b.getAttribute('data-id')); return; }
     }
     if (t === maskEl) closeSheet();
   });
@@ -1068,6 +1192,7 @@ svg.fl{display:block}
   S = load();
   autoVisit();
   save();
+  window.__jyGarden = { get S(){ return S; }, save: save, taVisit: taVisit, renderAll: renderAll };
   switchView('garden');
   setInterval(function(){ spawnEvents(); autoVisit(); if (view === 'garden') { renderPlots(); renderHead(); renderHelperBtn(); renderNote(); } else { renderHead(); } }, 1200);
 })();
