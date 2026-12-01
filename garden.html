@@ -118,6 +118,9 @@ body.night .cell.today{background:#333f36;color:#cfe0cf}
 body.night .rbtn{background:#2a2f37;color:#c9cfc7}
 body.night .rbtn.here{background:#333f36;color:#d5e6d5}
 body.night .rline{background:#2a2f37!important}
+body.night #achs>div{background:#2a2f37!important}
+body.night #achs>div>div{border-color:#333941!important}
+body.night #sayBook>div{border-color:#333941!important}
 .cell .dot{width:9px;height:9px;border-radius:50%;margin:0 auto}
 svg.fl{display:block}
 </style>
@@ -136,6 +139,7 @@ svg.fl{display:block}
   </div>
   <div class="buffs" id="buffs"></div>
   <div id="tasks"></div>
+  <div id="achs"></div>
 
   <div class="tabs">
     <div class="tab on" data-v="garden">花园</div>
@@ -159,6 +163,8 @@ svg.fl{display:block}
     <div class="dx" id="dex"></div>
     <div class="sec">隐藏·杂交线索</div>
     <div id="hidList" style="font-size:12px;color:#9a948a;line-height:1.75"></div>
+    <div class="sec">花语册</div>
+    <div id="sayBook" style="font-size:12px;line-height:1.9"></div>
   </div>
 
   <div id="viewShop" style="display:none"><div id="shop"></div></div>
@@ -214,7 +220,7 @@ svg.fl{display:block}
 
   var KEY = 'jy-garden-v2';
   var OLDKEY = 'jy-garden-v1';
-  var MAX_PLOTS = 12;
+  var MAX_PLOTS = 16;
   var WATER_DECAY = 10 * 60 * 1000;
   var WILT_AFTER = 12 * 60 * 60 * 1000;
   var FERT_COST = 30, FERT_RATE = 0.45;
@@ -352,6 +358,21 @@ svg.fl{display:block}
     {id:'green',  name:'温室',     price:680, grow:0.25, wlife:0.15,   desc:'生长 +25%，水分 +15%'},
     {id:'shed',   name:'小棚',     price:780, grow:0.18, gain:0.12,    desc:'生长 +18%，收花 +12%'}
   ];
+  var SETS = [
+    {ids:['stone','lamp','bell'],  name:'石径三件', grow:0.05},
+    {ids:['rack','herb','hive'],   name:'花架一组', gain:0.05, hyb:0.03},
+    {ids:['green','pond','swing'], name:'水边温室', grow:0.08, wlife:0.05}
+  ];
+  function activeSets(){
+    return SETS.filter(function(x){
+      return x.ids.every(function(id){ return S.equipped.indexOf(id) >= 0; });
+    });
+  }
+  function setSum(k){
+    var t = 0;
+    activeSets().forEach(function(x){ t += (x[k] || 0); });
+    return t;
+  }
   function decoSummary(){
     var parts = [];
     var g = decoSum('grow'), w = decoSum('wlife'), ga = decoSum('gain'),
@@ -362,6 +383,8 @@ svg.fl{display:block}
     if (hy) parts.push('杂交 +' + Math.round(hy * 100) + '%');
     if (pe) parts.push('防虫 -' + Math.round(Math.min(0.85, pe) * 100) + '%');
     if (be) parts.push('蜜蜂 +' + Math.round(be * 100) + '%');
+    var sets = activeSets().map(function(x){ return x.name; });
+    if (sets.length) parts.push('套装·' + sets.join('、'));
     return parts.length ? parts.join(' · ') : '暂无加成';
   }
 
@@ -433,7 +456,7 @@ svg.fl{display:block}
   function blank(){
     var plots = []; for (var i = 0; i < MAX_PLOTS; i++) plots.push(null);
     return {v:2, coins:150, exp:0, land:4, plots:plots, dex:{}, mat:{}, bag:{},
-            deco:{}, equipped:[], bouq:{}, buffs:[], streak:0, lastHarvest:'', helperAt:0, helperName:'', mates:[], notes:[], log:[], taBouq:[]};
+            deco:{}, equipped:[], bouq:{}, buffs:[], streak:0, lastHarvest:'', helperAt:0, helperName:'', mates:[], notes:[], log:[], taBouq:[], ach:{}, bouqMade:0};
   }
 
   function normalize(s){
@@ -446,6 +469,8 @@ svg.fl{display:block}
     if (!Array.isArray(s.log)) s.log = [];
     if (!Array.isArray(s.mates)) s.mates = [];
     if (!Array.isArray(s.taBouq)) s.taBouq = [];
+    if (!s.ach || typeof s.ach !== 'object') s.ach = {};
+    if (typeof s.bouqMade !== 'number') s.bouqMade = 0;
     if (typeof s.coins !== 'number') s.coins = 150;
     if (typeof s.exp !== 'number') s.exp = 0;
     if (typeof s.land !== 'number') s.land = 4;
@@ -486,6 +511,7 @@ svg.fl{display:block}
       var d = DECO.filter(function(x){ return x.id === id; })[0];
       if (d) t += (d[k] || 0);
     });
+    t += setSum(k);
     return t;
   }
   function speedMul(){ return 1 + decoSum('grow') + buffSum('grow'); }
@@ -665,6 +691,14 @@ svg.fl{display:block}
     lines.push('· 连续 3 天都有收获，再收「满天星」→ 晨露花' + (S.dex['h_chen'] ? ' ✓' : ''));
     lines.push('· 任何一次收获，极小概率开出「无名花」' + (S.dex['h_wu'] ? ' ✓' : ''));
     document.getElementById('hidList').innerHTML = lines.join('<br>');
+    var sbook = F.map(function(f){
+      var has = !!S.dex[f.id];
+      return '<div style="display:flex;gap:8px;border-top:1px solid #f2efe8;padding:4px 0">' +
+        '<div style="width:62px;flex:0 0 62px;color:' + (has ? '#5c5750' : '#c3bcae') + '">' + (has ? f.name : '未解锁') + '</div>' +
+        '<div style="flex:1;color:' + (has ? '#7d766a' : '#cfc9bc') + '">' + (has ? sayOf(f.id) : '—') + '</div></div>';
+    }).join('');
+    var sb = document.getElementById('sayBook');
+    if (sb) sb.innerHTML = sbook;
   }
 
   function renderShop(){
@@ -802,6 +836,57 @@ svg.fl{display:block}
 
 
 
+
+  /* ---------- 徽章 ---------- */
+  var ACH = [
+    {id:'hyb1',   name:'第一次杂交', coin:200, desc:'成功杂交出一株新花',
+      ok:function(){ return Object.keys(S.dex).some(function(k){ return BYID[k] && BYID[k].kind === 'x'; }); }},
+    {id:'sec1',   name:'开过隐藏花', coin:300, desc:'开出任意一朵隐藏花',
+      ok:function(){ return Object.keys(S.dex).some(function(k){ return BYID[k] && BYID[k].kind === 's'; }); }},
+    {id:'lv5',    name:'园艺 Lv5',   coin:250, desc:'园艺等级到达 5 级',
+      ok:function(){ return levelOf(S.exp) >= 5; }},
+    {id:'dex20',  name:'图鉴 20 种', coin:300, desc:'图鉴集满 20 种花',
+      ok:function(){ return Object.keys(S.dex).length >= 20; }},
+    {id:'clear7', name:'连清七天',   coin:400, desc:'连续 7 天做完今日小事',
+      ok:function(){ return (S.clearStreak || 0) >= 7; }},
+    {id:'bouq10', name:'十束花',     coin:300, desc:'累计做出 10 束花',
+      ok:function(){ return (S.bouqMade || 0) >= 10; }},
+    {id:'land12', name:'十二块地',   coin:350, desc:'开垦到 12 块地',
+      ok:function(){ return S.land >= 12; }},
+    {id:'rich',   name:'攒到 5000',  coin:500, desc:'花露达到 5000',
+      ok:function(){ return S.coins >= 5000; }}
+  ];
+  function checkAch(){
+    var n = 0;
+    ACH.forEach(function(a){
+      if (S.ach[a.id]) return;
+      if (a.ok()) {
+        S.ach[a.id] = 1;
+        S.coins += a.coin;
+        logAdd('达成徽章「' + a.name + '」，+' + a.coin + ' 花露');
+        n++;
+      }
+    });
+    if (n) { toast('拿到 ' + n + ' 枚徽章'); save(); }
+    return n;
+  }
+  function renderAch(){
+    var box = document.getElementById('achs');
+    if (!box) return;
+    var got = 0;
+    var rows = ACH.map(function(a){
+      var has = !!S.ach[a.id];
+      if (has) got++;
+      return '<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid #f2efe8">' +
+        '<div style="width:20px;font-size:14px;color:' + (has ? '#5f8a5a' : '#cfc9bc') + '">' + (has ? '✓' : '○') + '</div>' +
+        '<div style="flex:1;min-width:0"><div style="font-size:12.5px;color:' + (has ? '#5f8a5a' : '#8b857a') + '">' + a.name + '</div>' +
+        '<div style="font-size:10.5px;color:#a9a294">' + a.desc + '</div></div>' +
+        '<div style="font-size:11px;color:#9a948a">' + (has ? '已得' : '+' + a.coin) + '</div></div>';
+    }).join('');
+    box.innerHTML = '<div style="font-size:11.5px;color:#8b857a;margin:12px 2px 2px">徽章 ' + got + '/' + ACH.length + '</div>' +
+      '<div style="background:#fff;border-radius:14px;padding:4px 12px 8px;box-shadow:0 2px 8px rgba(60,50,30,.06)">' + rows + '</div>';
+  }
+
   /* ---------- 各自的房间 ---------- */
   var ROOM_GOODS = [
     {id:'lamp',   name:'小台灯',   price:180, note:'夜里他在房间待得更久（70 分钟）'},
@@ -810,7 +895,10 @@ svg.fl{display:block}
     {id:'vase',   name:'玻璃花瓶', price:200, note:'他替你收的花、你送的花束都摆在这里'},
     {id:'curtain',name:'亚麻窗帘', price:160, note:'窗边挂上帘子，夜里光会柔一点'},
     {id:'chair',  name:'藤椅',     price:240, note:'他坐下时会多待一会儿，也会说一句'},
-    {id:'art',    name:'一幅挂画', price:280, note:'墙上多一幅画，他偶尔会站在前面看'}
+    {id:'art',    name:'一幅挂画', price:280, note:'墙上多一幅画，他偶尔会站在前面看'},
+    {id:'can',    name:'小水壶',   price:260, note:'他来的时候会顺手多施一株肥'},
+    {id:'shears', name:'花剪',     price:380, note:'他每次来都会多收一株（有熟的就收两株）'},
+    {id:'basket', name:'采花篮',   price:420, note:'他收花时有五成概率再给你留一颗种子'}
   ];
   function ensureRooms(){ if (!S.rooms || typeof S.rooms !== 'object') S.rooms = {}; }
   function roomOf(who){
@@ -1083,6 +1171,7 @@ svg.fl{display:block}
       buff: buff, t: Date.now()
     });
     if (S.taBouq.length > 12) S.taBouq.length = 12;
+    S.bouqMade = (S.bouqMade || 0) + 1;
     S.buffs.push({k: buff.k, v: buff.v, until: Date.now() + buff.min * 60000});
     var names = used.map(function(f){ return (BYID[f.id] || {}).name || '花'; }).join('、');
     r.log.unshift({t: Date.now(), s: '用' + names + '包了一束「' + nm + '」'});
@@ -1288,6 +1377,7 @@ svg.fl{display:block}
     who = who || pickMate();
     stamp = stamp || now;
     var n = 0, pestDone = 0, fertDone = 0;
+    var r0 = roomOf(who);
     for (var i = 0; i < S.land; i++) {
       var p = S.plots[i];
       if (!p) continue;
@@ -1304,7 +1394,8 @@ svg.fl{display:block}
       var seed = BYID[q.seed];
       q.plantedAt -= Math.round(seed.grow * (1 - c2.ratio) * 1000 * FERT_RATE / speedMul());
       q.wateredAt = Math.max(q.wateredAt, now - 1);
-      q.fert = 1; fertDone = 1; break;
+      q.fert = 1; fertDone++;
+      if (fertDone >= (r0.deco.can ? 2 : 1)) break;
     }
     var r = roomOf(who);
     /* 另一个人也在的话，两个人会打个照面 */
@@ -1319,29 +1410,35 @@ svg.fl{display:block}
       duoDone = 1;
     }
     /* 顺手替你收一株熟的花，放进他自己的房间 */
-    if (r.flowers.length < 6) {
-      for (var q2 = 0; q2 < S.land; q2++) {
-        var p2 = S.plots[q2];
-        if (!p2) continue;
-        var c3 = calc(p2, Date.now());
-        if (!c3.ripe) continue;
-        var before = {};
-        Object.keys(S.mat).forEach(function(k){ before[k] = S.mat[k]; });
-        if (harvest(q2, true)) {
-          var gotId = null;
-          Object.keys(S.mat).forEach(function(k){
-            if ((S.mat[k] || 0) > (before[k] || 0)) {
-              gotId = k;
-              S.mat[k] = before[k] || 0;
-              if (!S.mat[k]) delete S.mat[k];
-            }
-          });
-          if (gotId) {
-            r.flowers.unshift({id: gotId, t: now, who: who});
-            r.log.unshift({t: now, s: '顺手替你收了' + ((BYID[gotId] || {}).name || '花')});
+    var maxPick = r.deco.shears ? 2 : 1, picked = 0;
+    for (var q2 = 0; q2 < S.land && picked < maxPick; q2++) {
+      if (r.flowers.length >= 6) break;
+      var p2 = S.plots[q2];
+      if (!p2) continue;
+      var c3 = calc(p2, Date.now());
+      if (!c3.ripe) continue;
+      var before = {};
+      Object.keys(S.mat).forEach(function(k){ before[k] = S.mat[k]; });
+      if (harvest(q2, true)) {
+        var gotId = null;
+        Object.keys(S.mat).forEach(function(k){
+          if ((S.mat[k] || 0) > (before[k] || 0)) {
+            gotId = k;
+            S.mat[k] = before[k] || 0;
+            if (!S.mat[k]) delete S.mat[k];
+          }
+        });
+        if (gotId) {
+          r.flowers.unshift({id: gotId, t: now, who: who});
+          r.log.unshift({t: now, s: '顺手替你收了' + ((BYID[gotId] || {}).name || '花')});
+          picked++;
+          if (r.deco.basket && Math.random() < 0.5) {
+            var gp = F.filter(function(f){ return f.price && f.price <= 260; });
+            var gg = gp[Math.floor(Math.random() * gp.length)];
+            S.bag[gg.id] = (S.bag[gg.id] || 0) + 1;
+            r.log.unshift({t: now, s: '收完又从篮子里留了 1 颗' + gg.name + '种子'});
           }
         }
-        break;
       }
     }
     /* 读到桌上的便签 */
@@ -1402,8 +1499,9 @@ svg.fl{display:block}
   }
 
   function renderAll(){
+    if (S) checkAch();
     renderHead();
-    if (view === 'garden') { renderPlots(); renderDeco(); renderNote(); renderDiary(); renderTasks(); renderRooms(); }
+    if (view === 'garden') { renderPlots(); renderDeco(); renderNote(); renderDiary(); renderTasks(); renderAch(); renderRooms(); }
     else if (view === 'dex') renderDex();
     else if (view === 'shop') renderShop();
     else if (view === 'bouquet') renderBouquet();
@@ -1678,6 +1776,7 @@ svg.fl{display:block}
       if (!S.mat[k]) delete S.mat[k];
     });
     S.bouq[b.id] = (S.bouq[b.id] || 0) + 1;
+    S.bouqMade = (S.bouqMade || 0) + 1;
     S.buffs.push({k:b.buff.k, v:b.buff.v, until:Date.now() + b.buff.min * 60000});
     save(); renderAll();
     toast('做好了「' + b.name + '」：' + b.desc);
