@@ -46927,19 +46927,14 @@ const last = Number(localStorage.getItem('lastBackupAt')) || 0;
 const hasData = (data.messages || []).length > 2 ||
 (data.groups || []).some(g => (g.cards || []).length > 0) ||
 (data.sentLetters || []).length > 0 || (data.receivedLetters || []).length > 0;
-if (hasData && (!last || Date.now() - last > 7 * 86400000)) {
-_bkRemindAsk(last);
-}
+/* 补丁：关掉每次启动的备份提醒 */
+if (false) { _bkRemindAsk(last); }
 } catch {}
 }, 3000);
 const _visibilityHandler = () => {
 const _keepAliveOn = !!(data.appearance && data.appearance.bgKeepAlive);
 if (document.hidden) {
-if (!_keepAliveOn) {
-pauseWriteScheduler();
-pauseActiveSend();
-if (!_keepAliveOn) { window.__mmSchPaused = true; _mmSchSync(); }
-}
+/* 补丁：切到别的页面时不再暂停收发 */
 if (!_useLS) {
 if (_saveTimer) { clearTimeout(_saveTimer); _saveTimer = null; }
 if (_savePending) { _savePending = false; _doSave(); }
