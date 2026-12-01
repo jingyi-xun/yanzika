@@ -70,6 +70,21 @@
   window.addEventListener('pagehide', remember);
   window.addEventListener('beforeunload', remember);
 
-  if (document.readyState === 'complete') restore();
-  else window.addEventListener('load', function () { setTimeout(restore, 300); });
+  /* 顺带把「后台保活」强制打开：静音保活声不停，系统更难把这一页冻住 */
+  function forceKeep() {
+    var tries = 0;
+    var t = setInterval(function () {
+      tries++;
+      var d = dataOf();
+      try { if (d && d.appearance) d.appearance.bgKeepAlive = true; } catch (e) {}
+      var done = false;
+      try {
+        if (typeof window.__bgSetKeep === 'function') { window.__bgSetKeep(true); done = true; }
+      } catch (e) {}
+      if (done || tries > 30) clearInterval(t);
+    }, 500);
+  }
+
+  if (document.readyState === 'complete') { forceKeep(); restore(); }
+  else window.addEventListener('load', function () { setTimeout(forceKeep, 200); setTimeout(restore, 300); });
 })();
