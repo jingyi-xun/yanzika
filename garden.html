@@ -546,6 +546,9 @@ svg.fl{display:block}
     ['f1','f2','ripe'].forEach(function(k){ if (typeof s.items[k] !== 'number') s.items[k] = 0; });
     if (!s.col || typeof s.col !== 'object') s.col = {};
     if (!s.checkin || typeof s.checkin !== 'object') s.checkin = {last:'', streak:0};
+    if (typeof s.welcome !== 'number') s.welcome = 0;
+    if (typeof s.dewAt !== 'number') s.dewAt = 0;
+    if (typeof s.freeFert !== 'string') s.freeFert = '';
     s.plots.forEach(function(p){ if (p && typeof p.soil !== 'number') p.soil = 0; });
     if (typeof s.bouqMade !== 'number') s.bouqMade = 0;
     if (typeof s.coins !== 'number') s.coins = 150;
@@ -952,9 +955,9 @@ svg.fl{display:block}
 
   /* ---------- 每日任务 ---------- */
   var TASKS = [
-    {id:'water', name:'给花浇水', need:5, coin:60, txt:'浇 5 株'},
-    {id:'harvest', name:'收花', need:2, coin:80, txt:'收 2 株'},
-    {id:'fert', name:'施肥', need:2, coin:100, txt:'施 2 次肥'}
+    {id:'water', name:'给花浇水', need:5, coin:200, txt:'浇 5 株'},
+    {id:'harvest', name:'收花', need:2, coin:280, txt:'收 2 株'},
+    {id:'fert', name:'施肥', need:2, coin:360, txt:'施 2 次肥'}
   ];
   function ensureDay(){
     if (!S.day || typeof S.day !== 'object') S.day = {};
@@ -982,11 +985,11 @@ svg.fl{display:block}
       S.clearStreak = (S.lastClearDay === yesterdayKey()) ? (S.clearStreak || 0) + 1 : 1;
       S.lastClearDay = d.d;
       if (S.clearStreak > 0 && S.clearStreak % 7 === 0) {
-        S.coins += 300;
+        S.coins += 800;
         S.bag['h_shuang'] = (S.bag['h_shuang'] || 0) + 1;
         logAdd('连续 ' + S.clearStreak + ' 天把小事都做完了，收到 1 颗双色花种子');
         save(); renderAll();
-        toast('连续 ' + S.clearStreak + ' 天全清：双色花种子 + 300 花露');
+        toast('连续 ' + S.clearStreak + ' 天全清：双色花种子 + 800 花露');
         return;
       }
       save(); renderAll();
@@ -1003,17 +1006,32 @@ svg.fl{display:block}
     var today = todayKey();
     var done = (ck.last === today);
     var n = done ? ck.streak : (ck.last === yesterdayKey() ? ck.streak + 1 : 1);
-    var amt = Math.min(300, 150 + (n - 1) * 30);
+    var amt = Math.min(600, 300 + (n - 1) * 50);
     var seven = (n % 7 === 0);
+    var extra = '';
+    if (!S.welcome) {
+      extra += '<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px 13px;margin-top:9px">' +
+        '<div style="flex:1"><div style="font-size:13px;font-weight:600">开工礼（只送一次）</div>' +
+        '<div style="font-size:11.5px;color:#9a948a;margin-top:3px">1000 花露 + 5 颗随机种子</div></div>' +
+        '<button class="buy" data-act="welcome">领取</button></div>';
+    }
+    var dewLeft = (S.dewAt || 0) + 2 * 3600 * 1000 - Date.now();
+    extra += '<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px 13px;margin-top:9px">' +
+      '<div style="flex:1"><div style="font-size:13px;font-weight:600">接露水</div>' +
+      '<div style="font-size:11.5px;color:#9a948a;margin-top:3px">' +
+        (dewLeft > 0 ? ('还要等 ' + fmtLeft(Math.round(dewLeft / 1000))) : '叶子上攒了一小汪，可以接了（+120 花露）') +
+      '</div></div>' +
+      '<button class="buy" data-act="dew"' + (dewLeft > 0 ? ' disabled' : '') + '>' +
+        (dewLeft > 0 ? '等一会' : '接露水') + '</button></div>';
     box.innerHTML = '<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px 13px">' +
       '<div style="flex:1">' +
         '<div style="font-size:13px;font-weight:600">每日签到 · 第 ' + n + ' 天</div>' +
         '<div style="font-size:11.5px;color:#9a948a;margin-top:3px">' +
-          (done ? '今天领过了，明天再来（已领 ' + amt + '）'
-                : ('今天可领 ' + amt + ' 花露' + (seven ? '，连续 7 天再送 600 + 1 颗种子' : ''))) +
+          (done ? '今天领过了，明天再来（已领 ' + (ck.amt || amt) + '）'
+                : ('今天可领 ' + amt + ' 花露' + (seven ? '，连续 7 天再送 1200 + 2 颗种子' : ''))) +
         '</div></div>' +
       '<button class="buy" data-act="checkin"' + (done ? ' disabled' : '') + '>' +
-        (done ? '已签' : '签到') + '</button></div>';
+        (done ? '已签' : '签到') + '</button></div>' + extra;
   }
   function claimCheckin(){
     var ck = S.checkin || (S.checkin = {last:'', streak:0});
@@ -1021,21 +1039,49 @@ svg.fl{display:block}
     if (ck.last === today) { toast('今天已经领过了'); return; }
     ck.streak = (ck.last === yesterdayKey()) ? ck.streak + 1 : 1;
     ck.last = today;
-    var amt = Math.min(300, 150 + (ck.streak - 1) * 30);
+    var amt = Math.min(600, 300 + (ck.streak - 1) * 50);
     S.coins += amt;
+    ck.amt = amt;
     var msg = '签到第 ' + ck.streak + ' 天，+' + amt + ' 花露';
     if (ck.streak % 7 === 0) {
       var pool = F.filter(function(f){ return !f.kind; });
-      var seed = pool[Math.floor(Math.random() * pool.length)];
-      S.bag[seed.id] = (S.bag[seed.id] || 0) + 1;
-      S.coins += 600;
-      msg = '连续 7 天！+' + (amt + 600) + ' 花露，另送 1 颗「' + seed.name + '」种子';
+      var gifts = [];
+      for (var gi = 0; gi < 2; gi++) {
+        var sd = pool[Math.floor(Math.random() * pool.length)];
+        S.bag[sd.id] = (S.bag[sd.id] || 0) + 1;
+        if (gifts.indexOf(sd.name) < 0) gifts.push(sd.name);
+      }
+      S.coins += 1200;
+      msg = '连续 7 天！+' + (amt + 1200) + ' 花露，另送 ' + gifts.join('、') + ' 种子';
     }
     logAdd(msg);
     save(); renderAll();
     toast(msg);
   }
 
+  function claimWelcome(){
+    if (S.welcome) { toast('开工礼领过了'); return; }
+    S.welcome = 1;
+    S.coins += 1000;
+    var pool = F.filter(function(f){ return !f.kind; });
+    var names = [];
+    for (var i = 0; i < 5; i++) {
+      var sd = pool[Math.floor(Math.random() * pool.length)];
+      S.bag[sd.id] = (S.bag[sd.id] || 0) + 1;
+      if (names.indexOf(sd.name) < 0) names.push(sd.name);
+    }
+    logAdd('领了开工礼：1000 花露 + 5 颗种子');
+    save(); renderAll();
+    toast('开工礼：+1000 花露，种子有 ' + names.join('、'));
+  }
+  function claimDew(){
+    if ((S.dewAt || 0) + 2 * 3600 * 1000 > Date.now()) { toast('露水还没攒够'); return; }
+    S.dewAt = Date.now();
+    S.coins += 120;
+    logAdd('接了一小汪露水，+120 花露');
+    save(); renderAll();
+    toast('接到露水 +120 花露');
+  }
   function renderTasks(){
     var box = document.getElementById('tasks');
     if (!box) return;
@@ -1788,16 +1834,18 @@ svg.fl{display:block}
 
   function fert(i, silent){
     var p = S.plots[i]; if (!p) return 0;
-    if (S.coins < FERT_COST) { if (!silent) toast('花露不够'); return 0; }
+    var free = (S.freeFert !== todayKey());
+    if (!free && S.coins < FERT_COST) { if (!silent) toast('花露不够'); return 0; }
     var now = Date.now(), c = calc(p, now);
     if (c.dead || c.ratio >= 1) { if (!silent) toast('这株不用施肥'); return 0; }
     var seed = BYID[p.seed];
     p.plantedAt -= Math.round(seed.grow * (1 - c.ratio) * 1000 * FERT_RATE / speedMul());
     p.wateredAt = Math.max(p.wateredAt, now - 1);
-    p.fert = 1; S.coins -= FERT_COST;
+    p.fert = 1;
+    if (free) { S.freeFert = todayKey(); } else { S.coins -= FERT_COST; }
     bump('fert', 1);
     save(); renderAll();
-    if (!silent) toast('施肥了，会快一些');
+    if (!silent) toast(free ? '今日第一次施肥免费，长得快一些' : '施肥了，会快一些');
     return 1;
   }
 
@@ -2142,6 +2190,8 @@ svg.fl{display:block}
       if (act === 'sendto') { doSend(b.getAttribute('data-id'), b.getAttribute('data-who')); return; }
       if (act === 'task') { claimTask(b.getAttribute('data-id')); return; }
       if (act === 'checkin') { claimCheckin(); return; }
+      if (act === 'welcome') { claimWelcome(); return; }
+      if (act === 'dew') { claimDew(); return; }
       if (act === 'bloom') { claimBloom(); return; }
       if (act === 'items') { openItems(i); return; }
       if (act === 'applyitem') { applyItem(i, b.getAttribute('data-id')); return; }
