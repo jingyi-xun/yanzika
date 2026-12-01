@@ -112,6 +112,12 @@ body.night .card{background:#2a2f37}
 .cell{text-align:center;padding:5px 0;border-radius:9px;font-size:10.5px;color:#a9a294;line-height:1.5}
 .cell.today{background:#eef3ea;color:#4a6b4f}
 body.night .cell.today{background:#333f36;color:#cfe0cf}
+.rbar{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:9px}
+.rbtn{background:#fff;border:0;border-radius:12px;padding:7px 11px;font-size:11.5px;color:#6b665c;box-shadow:0 2px 8px rgba(60,50,30,.06)}
+.rbtn.here{background:#eef3ea;color:#3f5c44}
+body.night .rbtn{background:#2a2f37;color:#c9cfc7}
+body.night .rbtn.here{background:#333f36;color:#d5e6d5}
+body.night .rline{background:#2a2f37!important}
 .cell .dot{width:9px;height:9px;border-radius:50%;margin:0 auto}
 svg.fl{display:block}
 </style>
@@ -140,6 +146,7 @@ svg.fl{display:block}
   </div>
 
   <div id="viewGarden">
+    <div class="rbar" id="roomBar"></div>
     <div id="taNote" style="display:none;background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:9px;box-shadow:0 2px 8px rgba(60,50,30,.06);font-size:12.5px;line-height:1.5"></div>
     <div class="grid" id="plots"></div>
     <div class="sec">装饰 <span style="font-size:11px;color:#a9a294" id="decoHint"></span></div>
@@ -753,6 +760,300 @@ svg.fl{display:block}
   }
 
 
+
+  /* ---------- 各自的房间 ---------- */
+  var ROOM_GOODS = [
+    {id:'lamp',   name:'小台灯',   price:180, note:'夜里他在房间待得更久（70 分钟）'},
+    {id:'rug',    name:'羊毛毯',   price:220, note:'他来的时候更容易带种子'},
+    {id:'shelf',  name:'旧书架',   price:260, note:'房间里会多留一句他翻书的话'},
+    {id:'vase',   name:'玻璃花瓶', price:200, note:'他替你收的花、你送的花束都摆在这里'},
+    {id:'curtain',name:'亚麻窗帘', price:160, note:'窗边挂上帘子，夜里光会柔一点'},
+    {id:'chair',  name:'藤椅',     price:240, note:'他坐下时会多待一会儿，也会说一句'},
+    {id:'art',    name:'一幅挂画', price:280, note:'墙上多一幅画，他偶尔会站在前面看'}
+  ];
+  function ensureRooms(){ if (!S.rooms || typeof S.rooms !== 'object') S.rooms = {}; }
+  function roomOf(who){
+    ensureRooms();
+    var r = S.rooms[who];
+    if (!r || typeof r !== 'object') { r = {}; S.rooms[who] = r; }
+    if (!r.deco || typeof r.deco !== 'object') r.deco = {};
+    if (!Array.isArray(r.got)) r.got = [];
+    if (!Array.isArray(r.log)) r.log = [];
+    if (!r.hereUntil) r.hereUntil = 0;
+    if (!Array.isArray(r.flowers)) r.flowers = [];
+    if (!Array.isArray(r.keepsakes)) r.keepsakes = [];
+    if (!Array.isArray(r.msgs)) r.msgs = [];
+    if (typeof r.pendingMsg !== 'string') r.pendingMsg = '';
+    return r;
+  }
+  function roomStay(r){ return r.deco.lamp ? 70 * 60000 : 40 * 60000; }
+  function inRoom(who){ return roomOf(who).hereUntil > Date.now(); }
+  function hueOf(str){
+    var n = 0; for (var i = 0; i < str.length; i++) n += str.charCodeAt(i) * (i + 3);
+    return n % 360;
+  }
+  function personSvg(who, lit){
+    var hue = hueOf(who);
+    var body = 'hsl(' + hue + ',30%,' + (lit ? '60%' : '56%') + ')';
+    return '<svg width="50" height="76" viewBox="0 0 58 88">' +
+      '<circle cx="29" cy="17" r="12" fill="#ecd0b0"/>' +
+      '<path d="M29 31 q21 0 21 27 v30 h-42 v-30 q0 -27 21 -27z" fill="' + body + '"/>' +
+      '</svg>';
+  }
+  function roomScene(who){
+    var r = roomOf(who), here = inRoom(who), night = isNight();
+    var wall = night ? '#2c333d' : '#f6efe4', floor = night ? '#2a313b' : '#ebe0cf';
+    var sky = night ? '#20262f' : '#cfe4ee';
+    var wood = night ? '#454e5c' : '#d8c3a4';
+    var h = '';
+    h += '<div style="position:relative;height:276px;border-radius:16px;overflow:hidden;background:' + wall + '">';
+    h += '<div style="position:absolute;left:0;right:0;bottom:0;height:78px;background:' + floor + '"></div>';
+
+    /* 窗 */
+    h += '<div style="position:absolute;left:26px;top:22px;width:104px;height:86px;border-radius:8px;background:' + sky +
+      ';border:5px solid ' + (night ? '#3a4250' : '#e3d4bd') + '">';
+    if (night) {
+      h += '<div style="position:absolute;right:16px;top:12px;width:15px;height:15px;border-radius:50%;' +
+        'background:#f5efc8;box-shadow:0 0 14px rgba(245,239,200,.55)"></div>';
+    }
+    h += '</div>';
+    /* 窗帘 */
+    if (r.deco.curtain) {
+      h += '<div style="position:absolute;left:14px;top:14px;width:18px;height:96px;border-radius:3px;' +
+        'background:linear-gradient(180deg,rgba(232,222,206,.8),rgba(232,222,206,.4))"></div>' +
+        '<div style="position:absolute;left:122px;top:14px;width:18px;height:96px;border-radius:3px;' +
+        'background:linear-gradient(180deg,rgba(232,222,206,.8),rgba(232,222,206,.4))"></div>';
+    }
+    /* 窗台小植物（买了窗帘/挂画都不影响，这个是房间本来就有的） */
+    h += '<div style="position:absolute;left:44px;top:104px">' + svgFlower('#a9c79b', 5, 20) + '</div>';
+
+    /* 床 */
+    h += '<div style="position:absolute;left:10px;bottom:80px;width:92px;height:44px;border-radius:8px 10px 4px 4px;' +
+      'background:' + (night ? '#54607a' : '#cfd8e4') + ';box-shadow:inset 0 10px 0 rgba(255,255,255,.35)">' +
+      '<div style="position:absolute;left:5px;top:-11px;width:30px;height:17px;border-radius:8px 8px 4px 4px;' +
+      'background:#fff;opacity:.9"></div>' +
+      '<div style="position:absolute;left:0;right:0;top:13px;height:9px;background:' +
+      (night ? '#a8b4c4' : '#e6eef3') + ';opacity:.85"></div></div>';
+
+    /* 门 */
+    h += '<div style="position:absolute;right:0;bottom:70px;width:50px;height:112px;border-radius:6px 0 0 6px;' +
+      'background:' + (night ? '#3c444f' : '#cfb999') + ';box-shadow:inset 3px 0 0 rgba(0,0,0,.1)">' +
+      '<div style="position:absolute;left:7px;top:52px;width:6px;height:6px;border-radius:50%;background:#e8dcc2"></div></div>';
+
+    /* 书架 */
+    if (r.deco.shelf) {
+      h += '<div style="position:absolute;right:60px;top:36px;width:70px;height:92px;border-radius:6px;background:' +
+        (night ? '#3a4150' : '#dcc9ad') + ';box-shadow:inset 0 -3px 0 rgba(0,0,0,.12)">';
+      for (var i = 0; i < 3; i++) {
+        h += '<div style="position:absolute;left:5px;right:5px;top:' + (7 + i * 29) + 'px;height:21px;' +
+          'border-bottom:3px solid rgba(0,0,0,.14)">';
+        for (var j = 0; j < 5; j++) {
+          h += '<div style="position:absolute;left:' + (2 + j * 12) + 'px;bottom:0;width:8px;height:' +
+            (13 + (j % 3) * 3) + 'px;border-radius:1px;background:' +
+            ['#c9736f', '#7d94c4', '#cbae76', '#8bb08a', '#a88fc2'][j] + '"></div>';
+        }
+        h += '</div>';
+      }
+      h += '</div>';
+    }
+
+    /* 挂画 */
+    if (r.deco.art) {
+      h += '<div style="position:absolute;left:50%;transform:translateX(4%);top:26px;width:76px;height:56px;' +
+        'border-radius:4px;border:4px solid ' + (night ? '#6a6152' : '#cbb28c') + ';background:' +
+        (night ? 'linear-gradient(160deg,#3c4b57,#59616e)' : 'linear-gradient(160deg,#cfe0e8,#f0e2c8)') + '">' +
+        '<div style="position:absolute;left:6px;right:6px;bottom:6px;height:16px;background:' +
+        (night ? '#33414c' : '#cfd9c7') + ';border-radius:2px"></div></div>';
+    }
+
+    /* 桌 */
+    h += '<div style="position:absolute;left:50%;transform:translateX(-142%);bottom:74px;width:104px;height:7px;' +
+      'border-radius:3px;background:' + wood + '"></div>' +
+      '<div style="position:absolute;left:50%;transform:translateX(-136%);bottom:78px;width:5px;height:46px;background:' + wood + '"></div>' +
+      '<div style="position:absolute;left:50%;transform:translateX(-24%);bottom:78px;width:5px;height:46px;background:' + wood + '"></div>' +
+      '<div style="position:absolute;left:50%;transform:translateX(-118%);bottom:81px;width:34px;height:6px;border-radius:2px;background:' +
+      (night ? '#5d6779' : '#b9a98d') + '"></div>';
+
+    /* 花瓶（优先显示他替你收的第一朵） */
+    if (r.deco.vase) {
+      var f0 = r.flowers[0] ? r.flowers[0].id : (r.got[0] || null);
+      var px = f0 && BYID[f0] ? BYID[f0] : null;
+      h += '<div style="position:absolute;left:50%;transform:translateX(-132%);bottom:82px;text-align:center">' +
+        svgFlower(px ? px.color : '#e7a9b0', px ? px.petals : 5, 24) +
+        '<div style="width:18px;height:20px;margin:-4px auto 0;border-radius:3px 3px 7px 7px;' +
+        'background:rgba(180,205,215,.55);border:1px solid rgba(255,255,255,.45)"></div></div>';
+    }
+
+    /* 台灯 */
+    if (r.deco.lamp) {
+      h += '<div style="position:absolute;left:50%;transform:translateX(-34%);bottom:80px;width:26px;height:44px">' +
+        '<div style="width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;' +
+        'border-bottom:14px solid ' + (night ? '#f7e6ad' : '#e9d9a8') + ';' +
+        'filter:drop-shadow(0 0 10px rgba(245,230,168,.7))"></div>' +
+        '<div style="width:3px;height:26px;margin:0 auto;background:' + (night ? '#5b6472' : '#cbbb9b') + '"></div></div>';
+    }
+
+    /* 藤椅 */
+    if (r.deco.chair) {
+      h += '<div style="position:absolute;left:50%;transform:translateX(100%);bottom:62px;width:46px;height:54px;border-radius:8px 8px 4px 4px;' +
+        'background:' + (night ? '#4d5546' : '#d7cba6') + ';box-shadow:inset 0 0 0 3px rgba(255,255,255,.15)"></div>';
+    }
+
+    /* 毯子 */
+    if (r.deco.rug) {
+      h += '<div style="position:absolute;left:50%;transform:translateX(-50%);bottom:10px;width:158px;height:30px;' +
+        'border-radius:50%;background:' + (night ? '#4c5750' : '#d9e3cf') + '"></div>';
+    }
+
+    /* 人 */
+    if (here) {
+      var ex = r.deco.chair ? 'translateX(26%)' : 'translateX(34%)';
+      h += '<div style="position:absolute;left:50%;transform:' + ex + ';bottom:80px">' + personSvg(who, true) + '</div>';
+    } else {
+      h += '<div style="position:absolute;left:50%;transform:translateX(34%);bottom:80px;opacity:.22">' + personSvg(who, false) + '</div>';
+    }
+
+    /* 小物摆在地上 */
+    h += '<div style="position:absolute;right:96px;bottom:14px;width:7px;height:5px;border-radius:50%;background:rgba(255,255,255,.5)"></div>';
+    h += '</div>';
+    return h;
+  }
+
+  function roomLine(who){
+    var mi = mates().indexOf(who);
+    var soft = ['刚把外套挂好，坐一会儿就走。', '桌上的花我换了水。', '你花园里那几株，长得比我以为的快。'];
+    var hard = ['我进来歇一下，别管我。', '这房间比我记得的干净。', '外面太吵，我待一会儿。'];
+    var pool = mi <= 0 ? soft : hard;
+    return pool[Math.abs(hueOf(who)) % pool.length];
+  }
+  function openRoom(who){
+    var r = roomOf(who), here = inRoom(who);
+    document.getElementById('shT').textContent = who + '的房间';
+    document.getElementById('shH').textContent = here
+      ? '他正待在房间里。'
+      : (r.flowers.length || r.got.length ? '人不在，桌上还摆着他收下的花。' : '房间空着，东西都收得很整齐。');
+    var body = roomScene(who);
+
+    /* 状态 */
+    body += '<div class="rline" style="margin-top:10px;font-size:12.5px;line-height:1.6;background:#fff;' +
+      'border-radius:12px;padding:10px 12px;box-shadow:0 2px 8px rgba(60,50,30,.06)">' +
+      (here ? ('「' + roomLine(who) + '」') : '<span style="color:#a9a294">门关着。轻轻敲了两下，没有回应。</span>') + '</div>';
+
+    /* 他替你收的花 */
+    body += '<div style="font-size:11.5px;color:#8b857a;margin:14px 2px 4px">他替你收的花' +
+      (r.flowers.length ? '（' + r.flowers.length + '）' : '') + '</div>';
+    if (!r.flowers.length) {
+      body += '<div style="font-size:11.5px;color:#9a948a;line-height:1.7">还没有。花园里有花熟了、他又恰好过来的话，他会顺手收一株，放在这儿。</div>';
+    } else {
+      body += r.flowers.map(function(f, idx){
+        var fl = BYID[f.id] || {name: '花', color: '#ccc', petals: 5};
+        return '<div class="pick"><div style="flex:0 0 30px">' + svgFlower(fl.color, fl.petals, 26) + '</div>' +
+          '<div class="pm"><div class="pn">' + fl.name + '</div>' +
+          '<div class="pd">' + sayOf(f.id) + ' · ' + clockOf(f.t) + '</div></div>' +
+          '<button class="buy" style="padding:6px 10px;font-size:11.5px" data-act="takeflower" data-id="' + f.id +
+          '" data-who="' + who + '" data-idx="' + idx + '">取走</button></div>';
+      }).join('');
+    }
+
+    /* 他留下的东西 */
+    if (r.keepsakes.length) {
+      body += '<div style="font-size:11.5px;color:#8b857a;margin:14px 2px 4px">他留下的东西</div>';
+      body += '<div style="font-size:11.5px;color:#9a948a;line-height:1.9">' +
+        r.keepsakes.slice(0, 5).map(function(k){ return '· ' + k.s + '<span style="color:#c3bcae">（' + clockOf(k.t) + '）</span>'; }).join('<br>') + '</div>';
+    }
+
+    /* 敲门留言 */
+    body += '<div style="font-size:11.5px;color:#8b857a;margin:14px 2px 4px">' + (here ? '跟他说一句' : '敲不开门，就留张便签') + '</div>';
+    body += '<div style="display:flex;gap:8px"><input id="rmMsg" maxlength="40" placeholder="' +
+      (here ? '想对他说的话…' : '下次他来了会看到…') + '" ' +
+      'style="flex:1;border:1px solid #e6e0d3;border-radius:10px;padding:9px 11px;font-size:12.5px;background:transparent;color:inherit">' +
+      '<button class="buy" data-act="leavemsg" data-who="' + who + '" style="padding:8px 13px;font-size:12px">' +
+      (here ? '说' : '留下') + '</button></div>';
+    if (r.msgs.length) {
+      body += '<div style="font-size:11.5px;color:#9a948a;line-height:1.85;margin-top:6px">' +
+        r.msgs.slice(0, 3).map(function(m){ return clockOf(m.t) + ' · ' + (m.from === 'ta' ? '<b>' + who + '</b>：' : '你：') + m.s; }).join('<br>') + '</div>';
+    }
+
+    /* 布置 */
+    body += '<div style="font-size:11.5px;color:#8b857a;margin:14px 2px 4px">房间里添点东西</div>';
+    body += ROOM_GOODS.map(function(gd){
+      var owned = !!r.deco[gd.id];
+      return '<div class="pick"><div class="pm"><div class="pn">' + gd.name + '</div>' +
+        '<div class="pd">' + gd.note + '</div></div>' +
+        (owned ? '<span style="font-size:11.5px;color:#9a948a">已放好</span>'
+          : '<button class="buy" style="padding:6px 10px;font-size:11.5px" data-act="roombuy" data-id="' + gd.id +
+            '" data-who="' + who + '">' + gd.price + ' 花露</button>') + '</div>';
+    }).join('');
+
+    /* 小记 */
+    if (r.log.length) {
+      body += '<div style="font-size:11.5px;color:#8b857a;margin:14px 2px 4px">房间里的小记</div>';
+      body += '<div style="font-size:11.5px;color:#9a948a;line-height:1.85">' +
+        r.log.slice(0, 6).map(function(x){ return clockOf(x.t) + ' · ' + x.s; }).join('<br>') + '</div>';
+    }
+
+    body += '<button class="buy" data-act="closeroom" style="margin-top:16px;width:100%">把门带上</button>';
+    document.getElementById('shBody').innerHTML = body;
+    maskEl.classList.add('on');
+  }
+
+  function takeFlower(id, who, idx){
+    var r = roomOf(who);
+    var f = r.flowers[idx];
+    if (!f) { toast('这朵已经被取走了'); return; }
+    r.flowers.splice(idx, 1);
+    var nm = (BYID[id] || {}).name || '花';
+    S.mat[id] = (S.mat[id] || 0) + 1;
+    r.log.unshift({t: Date.now(), s: '你把' + nm + '取走了'});
+    save(); renderAll(); openRoom(who);
+    toast('从' + who + '的房间取走' + nm);
+  }
+  function leaveMsg(who){
+    var el = document.getElementById('rmMsg');
+    var txt = (el && el.value || '').trim();
+    if (!txt) { toast('先写一句'); return; }
+    var r = roomOf(who), here = inRoom(who);
+    if (here) {
+      var mi = mates().indexOf(who);
+      var ans = (mi <= 0)
+        ? ['嗯，我记着了。', '（他点点头，把话收下了）', '这句话我带走。']
+        : ['知道了。', '你说这个，我听着呢。', '行，我记住了。'];
+      var a = ans[Math.abs(hueOf(who + txt)) % ans.length];
+      r.msgs.unshift({t: Date.now(), from: 'you', s: txt});
+      r.msgs.unshift({t: Date.now(), from: 'ta', s: a});
+      r.log.unshift({t: Date.now(), s: '你跟他说了句话，他应了'});
+    } else {
+      r.pendingMsg = txt;
+      r.msgs.unshift({t: Date.now(), from: 'you', s: txt + '（便签，留在桌上）'});
+      r.log.unshift({t: Date.now(), s: '你在桌上留了张便签'});
+    }
+    if (r.msgs.length > 8) r.msgs.length = 8;
+    save(); renderAll(); openRoom(who);
+    toast(here ? '他应了一声' : '便签留在桌上了');
+  }
+  function buyRoomGood(id, who){
+    var gd = ROOM_GOODS.filter(function(x){ return x.id === id; })[0];
+    if (!gd) return;
+    var r = roomOf(who);
+    if (r.deco[id]) { toast('这个已经放好了'); return; }
+    if (S.coins < gd.price) { toast('花露不够'); return; }
+    S.coins -= gd.price;
+    r.deco[id] = 1;
+    r.log.unshift({t: Date.now(), s: '你放了' + gd.name + '进来'});
+    save(); renderAll();
+    openRoom(who);
+    toast('给' + who + '的房间添了' + gd.name);
+  }
+  function renderRooms(){
+    var bar = document.getElementById('roomBar');
+    if (!bar) return;
+    bar.innerHTML = mates().map(function(n){
+      var here = inRoom(n);
+      return '<button class="rbtn' + (here ? ' here' : '') + '" data-act="room" data-id="' + n + '">' +
+        (here ? '● ' : '') + n + '的房间</button>';
+    }).join('');
+  }
+
   /* ---------- 花期日历 ---------- */
   var BLOOM_POOL = F.filter(function(f){ return !f.kind; });
   function bloomOf(d){
@@ -897,14 +1198,65 @@ svg.fl{display:block}
       q.wateredAt = Math.max(q.wateredAt, now - 1);
       q.fert = 1; fertDone = 1; break;
     }
+    var r = roomOf(who);
+    /* 顺手替你收一株熟的花，放进他自己的房间 */
+    if (r.flowers.length < 6) {
+      for (var q2 = 0; q2 < S.land; q2++) {
+        var p2 = S.plots[q2];
+        if (!p2) continue;
+        var c3 = calc(p2, Date.now());
+        if (!c3.ripe) continue;
+        var before = {};
+        Object.keys(S.mat).forEach(function(k){ before[k] = S.mat[k]; });
+        if (harvest(q2, true)) {
+          var gotId = null;
+          Object.keys(S.mat).forEach(function(k){
+            if ((S.mat[k] || 0) > (before[k] || 0)) {
+              gotId = k;
+              S.mat[k] = before[k] || 0;
+              if (!S.mat[k]) delete S.mat[k];
+            }
+          });
+          if (gotId) {
+            r.flowers.unshift({id: gotId, t: now, who: who});
+            r.log.unshift({t: now, s: '顺手替你收了' + ((BYID[gotId] || {}).name || '花')});
+          }
+        }
+        break;
+      }
+    }
+    /* 读到桌上的便签 */
+    if (r.pendingMsg) {
+      r.msgs.unshift({t: now, from: 'ta', s: '看到你留的话：' + r.pendingMsg});
+      r.msgs.unshift({t: now, from: 'ta', s: (mates().indexOf(who) <= 0 ? '我看到了。' : '嗯，看到了。')});
+      r.log.unshift({t: now, s: '读了桌上的便签'});
+      r.pendingMsg = '';
+    }
+    /* 偶尔留下点小东西 */
+    if (Math.random() < 0.25) {
+      var ks = ['一颗圆石子', '一张旧车票', '半截蜡烛', '一张写了一半的便签', '一张空糖纸', '一小把干花'];
+      var k = ks[Math.floor(Math.random() * ks.length)];
+      r.keepsakes.unshift({t: now, s: k});
+      if (r.keepsakes.length > 6) r.keepsakes.length = 6;
+      r.log.unshift({t: now, s: '留下了' + k});
+    }
     var gift = '';
-    if (Math.random() < 0.3) {
+    var giftP = roomOf(who).deco.rug ? 0.45 : 0.3;
+    if (Math.random() < giftP) {
       var pool = F.filter(function(f){ return f.price && f.price <= 260; });
       var g = pool[Math.floor(Math.random() * pool.length)];
       S.bag[g.id] = (S.bag[g.id] || 0) + 1;
       gift = g.name;
       logAdd(who + ' 留下了 1 颗' + g.name + '种子', stamp);
     }
+    var rr = roomOf(who);
+    rr.hereUntil = now + roomStay(rr);
+    rr.log.unshift({t: stamp || now, s: '进门，把外套挂在门后'});
+    if (rr.deco.shelf) rr.log.unshift({t: stamp || now, s: '在书架前站了一会儿，抽出一本旧的'});
+    if (n || fertDone || pestDone) {
+      rr.log.unshift({t: stamp || now, s: '从花园回来：' + (n ? ('浇了 ' + n + ' 株') : (fertDone ? '施了一株肥' : '赶走了小虫'))});
+    }
+    if (rr.log.length > 10) rr.log.length = 10;
     noteAdd(who, gift ? ('路过看到' + gift + '的种子，觉得你会喜欢。') : NOTE_POOL[Math.floor(Math.random() * NOTE_POOL.length)], stamp);
     var bits = [];
     if (n) bits.push('浇了 ' + n + ' 株');
@@ -926,7 +1278,7 @@ svg.fl{display:block}
 
   function renderAll(){
     renderHead();
-    if (view === 'garden') { renderPlots(); renderDeco(); renderNote(); renderDiary(); renderTasks(); }
+    if (view === 'garden') { renderPlots(); renderDeco(); renderNote(); renderDiary(); renderTasks(); renderRooms(); }
     else if (view === 'dex') renderDex();
     else if (view === 'shop') renderShop();
     else if (view === 'bouquet') renderBouquet();
@@ -1151,6 +1503,11 @@ svg.fl{display:block}
       : ['行，我收下了，别再买第二束。', '放桌上了，刚好挡着那盏灯。', '下次我送回来。'];
     var say = (Math.random() < 0.5) ? tone[Math.floor(Math.random() * tone.length)]
                                     : pool[Math.floor(Math.random() * pool.length)];
+    var rr2 = roomOf(who);
+    rr2.got.unshift(id);
+    if (rr2.got.length > 3) rr2.got.length = 3;
+    rr2.log.unshift({t: Date.now(), s: '收下了「' + b.name + '」'});
+    if (rr2.log.length > 10) rr2.log.length = 10;
     noteAdd(who, say);
     logAdd('你把「' + b.name + '」送给了' + who);
     save(); closeSheet(); renderAll();
@@ -1247,6 +1604,11 @@ svg.fl{display:block}
       if (act === 'sendto') { doSend(b.getAttribute('data-id'), b.getAttribute('data-who')); return; }
       if (act === 'task') { claimTask(b.getAttribute('data-id')); return; }
       if (act === 'bloom') { claimBloom(); return; }
+      if (act === 'room') { openRoom(b.getAttribute('data-id')); return; }
+      if (act === 'roombuy') { buyRoomGood(b.getAttribute('data-id'), b.getAttribute('data-who')); return; }
+      if (act === 'closeroom') { closeSheet(); return; }
+      if (act === 'takeflower') { takeFlower(b.getAttribute('data-id'), b.getAttribute('data-who'), +b.getAttribute('data-idx')); return; }
+      if (act === 'leavemsg') { leaveMsg(b.getAttribute('data-who')); return; }
     }
     if (t === maskEl) closeSheet();
   });
