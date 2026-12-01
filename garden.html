@@ -337,12 +337,33 @@ svg.fl{display:block}
 
   /* 装饰：每件提供一点 buff，最多同时生效 3 件 */
   var DECO = [
-    {id:'fence', name:'木栅栏', price:80,  grow:0.05, wlife:0,    desc:'生长 +5%'},
-    {id:'lamp',  name:'石灯',   price:160, grow:0.08, wlife:0,    desc:'生长 +8%（夜里也亮着）'},
-    {id:'bell',  name:'风铃',   price:240, grow:0,    wlife:0.2,  desc:'水分多撑 20%'},
-    {id:'pond',  name:'小池塘', price:360, grow:0.12, wlife:0,    desc:'生长 +12%'},
-    {id:'green', name:'温室',   price:680, grow:0.25, wlife:0.15, desc:'生长 +25%，水分 +15%'}
+    {id:'fence',  name:'木栅栏',   price:80,  grow:0.05,               desc:'生长 +5%'},
+    {id:'stone',  name:'石板小路', price:120, wlife:0.08,              desc:'水分 +8%'},
+    {id:'lamp',   name:'石灯',     price:160, grow:0.08,               desc:'生长 +8%，夜里也亮着'},
+    {id:'mailbox',name:'旧邮筒',   price:200, gain:0.05, wlife:0.05,   desc:'收花 +5%，水分 +5%'},
+    {id:'bell',   name:'风铃',     price:240, wlife:0.2,               desc:'水分 +20%'},
+    {id:'scare',  name:'稻草人',   price:260, pest:0.5,                desc:'虫害概率 -50%'},
+    {id:'lantern',name:'一串灯笼', price:280, gain:0.06, hyb:0.05,     desc:'收花 +6%，杂交 +5%'},
+    {id:'rack',   name:'花架',     price:300, gain:0.08,               desc:'收花 +8%'},
+    {id:'swing',  name:'秋千',     price:340, grow:0.1, wlife:0.1,     desc:'生长 +10%，水分 +10%'},
+    {id:'pond',   name:'小池塘',   price:360, grow:0.12,               desc:'生长 +12%'},
+    {id:'herb',   name:'香草坛',   price:420, hyb:0.1,                 desc:'杂交成功率 +10%（加算）'},
+    {id:'hive',   name:'蜂箱',     price:520, bee:0.5,                 desc:'蜜蜂出现率 +50%'},
+    {id:'green',  name:'温室',     price:680, grow:0.25, wlife:0.15,   desc:'生长 +25%，水分 +15%'},
+    {id:'shed',   name:'小棚',     price:780, grow:0.18, gain:0.12,    desc:'生长 +18%，收花 +12%'}
   ];
+  function decoSummary(){
+    var parts = [];
+    var g = decoSum('grow'), w = decoSum('wlife'), ga = decoSum('gain'),
+        hy = decoSum('hyb'), pe = decoSum('pest'), be = decoSum('bee');
+    if (g)  parts.push('生长 +' + Math.round(g * 100) + '%');
+    if (w)  parts.push('水分 +' + Math.round(w * 100) + '%');
+    if (ga) parts.push('收花 +' + Math.round(ga * 100) + '%');
+    if (hy) parts.push('杂交 +' + Math.round(hy * 100) + '%');
+    if (pe) parts.push('防虫 -' + Math.round(Math.min(0.85, pe) * 100) + '%');
+    if (be) parts.push('蜜蜂 +' + Math.round(be * 100) + '%');
+    return parts.length ? parts.join(' · ') : '暂无加成';
+  }
 
   /* 花束配方 */
   var BOUQUETS = [
@@ -469,7 +490,7 @@ svg.fl{display:block}
   }
   function speedMul(){ return 1 + decoSum('grow') + buffSum('grow'); }
   function waterLife(){ return 100 * WATER_DECAY * (1 + decoSum('wlife')); }
-  function hybChance(){ return Math.min(0.85, 0.45 + decoSum('grow') * 0.5 + buffSum('grow') * 0.4); }
+  function hybChance(){ return Math.min(0.9, 0.45 + decoSum('grow') * 0.5 + decoSum('hyb') + buffSum('grow') * 0.4); }
 
   /* ---------- 生长 ---------- */
   function calc(p, now){
@@ -534,9 +555,9 @@ svg.fl{display:block}
       return '<span class="buff">' + (nameMap[b.k] || b.k) + ' +' + Math.round(b.v * 100) + '% · ' + m + '分</span>';
     }).join('');
     var ds = '';
-    if (decoSum('grow') || decoSum('wlife')) {
-      ds = '<span class="buff">装饰：生长 +' + Math.round(decoSum('grow') * 100) + '%' +
-        (decoSum('wlife') ? '，水分 +' + Math.round(decoSum('wlife') * 100) + '%' : '') + '</span>';
+    if (S.equipped && S.equipped.length) {
+      var sm = decoSummary();
+      if (sm !== '暂无加成') ds = '<span class="buff">装饰：' + sm + '</span>';
     }
     document.getElementById('buffs').innerHTML = bs + ds;
   }
@@ -592,7 +613,7 @@ svg.fl{display:block}
 
   function renderDeco(){
     var g = document.getElementById('decoGrid');
-    document.getElementById('decoHint').textContent = '（最多生效 3 件，点一下装/卸）';
+    document.getElementById('decoHint').textContent = '（最多同时生效 4 件，点一下装/卸）';
     if (!S.equipped.length) { document.getElementById('decoHint').textContent = '（还没装饰，去商店买）'; }
     var html = '';
     if (!S.equipped.length && !Object.keys(S.deco).length) {
@@ -610,7 +631,8 @@ svg.fl{display:block}
         '<div class="pbtns"><button class="' + (on ? 'pri' : '') + '" data-act="equip" data-id="' + d.id + '">' +
         (on ? '已摆上' : '摆上') + '</button></div></div>';
     });
-    g.innerHTML = html || '<div class="plot ground" style="grid-column:1/4">还没有装饰</div>';
+    g.innerHTML = (html || '<div class="plot ground" style="grid-column:1/4">还没有装饰</div>') +
+      (html ? ('<div class="plot ground" style="grid-column:1/4;min-height:auto;padding:9px"><div style="font-size:11.5px">当前合计：' + decoSummary() + '</div></div>') : '');
   }
 
   function renderDex(){
@@ -660,6 +682,7 @@ svg.fl{display:block}
         s.price + ' 花露</button></div>';
     });
     html += '<div class="sec">装饰（买了就有，摆上才生效）</div>';
+    html += '<div style="font-size:11px;color:#9a948a;margin:-4px 2px 8px;line-height:1.6">最多同时摆 4 件 · 当前合计：' + decoSummary() + '</div>';
     DECO.forEach(function(d){
       var own = S.deco[d.id] || 0;
       html += '<div class="it"><div class="sm"><div class="sn">' + d.name + (own ? ' ×' + own : '') + '</div>' +
@@ -1230,12 +1253,12 @@ svg.fl{display:block}
       if (!p) continue;
       var c = calc(p, now);
       if (c.dead || c.ratio >= 1) continue;
-      if (!p.pest && Math.random() < 0.0007) {
+      if (!p.pest && Math.random() < 0.0007 * (1 - Math.min(0.85, decoSum('pest')))) {
         p.pest = now;
         logAdd(BYID[p.seed].name + ' 上来了小虫');
       }
       if (!p.beeUntil || now > p.beeUntil) {
-        if (Math.random() < 0.0025) {
+        if (Math.random() < 0.0025 * (1 + decoSum('bee'))) {
           p.beeUntil = now + 8 * 60 * 1000;
           if (!p.pest) logAdd('蜜蜂来给 ' + BYID[p.seed].name + ' 授粉了');
         }
@@ -1456,7 +1479,7 @@ svg.fl{display:block}
     if (!c.ripe) return 0;
 
     var rain = isRain(), night = isNight(), lv = levelOf(S.exp);
-    var gain = seed.gain * (1 + (rain ? 0.2 : 0) + buffSum('gain'));
+    var gain = seed.gain * (1 + (rain ? 0.2 : 0) + buffSum('gain') + decoSum('gain'));
     var exp = seed.exp, mut = null;
 
     if (!p.hyb) {
@@ -1707,7 +1730,7 @@ svg.fl{display:block}
       if (act === 'equip') {
         var id = b.getAttribute('data-id'), pos = S.equipped.indexOf(id);
         if (pos >= 0) { S.equipped.splice(pos, 1); }
-        else if (S.equipped.length >= 3) { toast('最多同时摆 3 件装饰'); return; }
+        else if (S.equipped.length >= 4) { toast('最多同时摆 4 件装饰'); return; }
         else S.equipped.push(id);
         save(); renderAll(); return;
       }
