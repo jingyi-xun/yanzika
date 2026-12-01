@@ -101,6 +101,8 @@ body.night .sheet{background:#242a31;color:#e8e6e1}
   font-size:12.5px;padding:9px 14px;border-radius:14px;opacity:0;transition:opacity .25s,transform .25s;
   pointer-events:none;z-index:60;max-width:82vw;text-align:center;line-height:1.5}
 .toast.on{opacity:1;transform:translateX(-50%) translateY(-4px)}
+#taNote{color:#3a362f}
+body.night #taNote{background:#2a2f37!important;color:#e8e6e1!important}
 svg.fl{display:block}
 </style>
 </head>
@@ -126,9 +128,12 @@ svg.fl{display:block}
   </div>
 
   <div id="viewGarden">
+    <div id="taNote" style="display:none;background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:9px;box-shadow:0 2px 8px rgba(60,50,30,.06);font-size:12.5px;line-height:1.5"></div>
     <div class="grid" id="plots"></div>
     <div class="sec">装饰 <span style="font-size:11px;color:#a9a294" id="decoHint"></span></div>
     <div class="grid" id="decoGrid" style="grid-template-columns:repeat(3,1fr)"></div>
+    <div class="sec">花园日记</div>
+    <div id="diary" style="font-size:11.5px;color:#9a948a;line-height:1.8"></div>
   </div>
 
   <div id="viewDex" style="display:none">
@@ -184,20 +189,29 @@ svg.fl{display:block}
   var F = [
     {id:'daisy',   name:'雏菊',   price:20,  grow:300,  gain:40,  exp:8,   color:'#f2d06b', petals:8},
     {id:'clover',  name:'三叶草', price:30,  grow:420,  gain:55,  exp:10,  color:'#8fbf7a', petals:3},
+    {id:'violet',  name:'紫罗兰', price:40,  grow:330,  gain:60,  exp:11,  color:'#9a7fc0', petals:5},
     {id:'tulip',   name:'郁金香', price:50,  grow:600,  gain:90,  exp:15,  color:'#e2748a', petals:5},
     {id:'baby',    name:'满天星', price:60,  grow:780,  gain:110, exp:18,  color:'#cfd8e8', petals:6},
+    {id:'carnation',name:'康乃馨',price:70,  grow:660,  gain:105, exp:17,  color:'#e9a0a8', petals:9},
     {id:'sun',     name:'向日葵', price:90,  grow:900,  gain:160, exp:24,  color:'#f0b24a', petals:12},
     {id:'cosmos',  name:'波斯菊', price:110, grow:1020, gain:190, exp:27,  color:'#e79fae', petals:8},
+    {id:'lily2',   name:'百合',   price:130, grow:1140, gain:225, exp:30,  color:'#f4f1e4', petals:6},
     {id:'rose',    name:'玫瑰',   price:140, grow:1200, gain:240, exp:32,  color:'#d85d6c', petals:6},
     {id:'hyacinth',name:'风信子', price:160, grow:1320, gain:270, exp:36,  color:'#b7a3d8', petals:6},
     {id:'lav',     name:'薰衣草', price:180, grow:1500, gain:300, exp:40,  color:'#9b8bc9', petals:4},
     {id:'iris',    name:'鸢尾',   price:200, grow:1620, gain:330, exp:44,  color:'#7f93cf', petals:6},
+    {id:'freesia', name:'小苍兰', price:210, grow:1680, gain:345, exp:46,  color:'#f6d9a6', petals:6},
     {id:'lily',    name:'铃兰',   price:220, grow:1800, gain:360, exp:48,  color:'#e9f0e3', petals:5},
     {id:'eustoma', name:'洋桔梗', price:260, grow:2040, gain:420, exp:54,  color:'#c9bfe0', petals:5},
     {id:'camellia',name:'山茶',   price:300, grow:2400, gain:480, exp:60,  color:'#e2879b', petals:7},
+    {id:'gardenia',name:'栀子',   price:340, grow:2640, gain:540, exp:66,  color:'#f7f6ef', petals:6},
     {id:'hydra',   name:'绣球',   price:380, grow:3000, gain:600, exp:72,  color:'#92a8db', petals:4},
+    {id:'hibiscus',name:'木槿',   price:460, grow:3240, gain:720, exp:82,  color:'#e58fa8', petals:5},
     {id:'sakura',  name:'樱花',   price:500, grow:3600, gain:800, exp:90,  color:'#f3b7c4', petals:5},
+    {id:'lotus',   name:'芙蓉',   price:620, grow:4200, gain:980, exp:108, color:'#f0b9c6', petals:8},
     {id:'tanhua',  name:'昙花',   price:700, grow:4800, gain:1100,exp:120, color:'#f6f2dc', petals:10},
+    {id:'waterlily',name:'睡莲',  price:800, grow:5400, gain:1300,exp:140, color:'#d9e6f2', petals:8},
+    {id:'paeonia', name:'芍药',   price:950, grow:6000, gain:1500,exp:160, color:'#f0a6bd', petals:9},
 
     /* 杂交种：只能自己配出来，商店不卖 */
     {id:'x_mu',    name:'暮玫瑰',   grow:1500, gain:520, exp:80, color:'#c98aa5', petals:7, kind:'x'},
@@ -212,11 +226,26 @@ svg.fl{display:block}
     {id:'x_zi',    name:'紫阳',     grow:2800, gain:820, exp:115,color:'#9c8fd0', petals:5, kind:'x'},
     {id:'x_san',   name:'三叶星',   grow:700,  gain:260, exp:40, color:'#b8d9a6', petals:7, kind:'x'},
     {id:'x_shuang',name:'双铃',     grow:1800, gain:560, exp:85, color:'#e6eef0', petals:6, kind:'x'},
+    {id:'x_ziwu',  name:'紫雾',     grow:900,  gain:340, exp:48, color:'#b39ac9', petals:7, kind:'x'},
+    {id:'x_nkang', name:'暖康',     grow:1300, gain:430, exp:62, color:'#f0a3ad', petals:10,kind:'x'},
+    {id:'x_baihe', name:'白百合',   grow:1900, gain:600, exp:88, color:'#fbfaf3', petals:7, kind:'x'},
+    {id:'x_miyu',  name:'蜜语',     grow:1500, gain:520, exp:74, color:'#f7d488', petals:8, kind:'x'},
+    {id:'x_zhixue',name:'栀雪',     grow:1200, gain:430, exp:60, color:'#f4f7f4', petals:6, kind:'x'},
+    {id:'x_jinxia',name:'槿霞',     grow:2500, gain:760, exp:104,color:'#ee9db4', petals:6, kind:'x'},
+    {id:'x_fuyue', name:'芙月',     grow:3200, gain:940, exp:132,color:'#f2c8d8', petals:9, kind:'x'},
+    {id:'x_shuangying',name:'双影', grow:1600, gain:540, exp:78, color:'#c6b4e0', petals:8, kind:'x'},
+    {id:'x_chuxue',name:'初雪',     grow:1400, gain:470, exp:72, color:'#eef4fb', petals:7, kind:'x'},
+    {id:'x_muying',name:'暮樱',     grow:3800, gain:1080,exp:150,color:'#e9bccd', petals:6, kind:'x'},
+    {id:'x_yuehua',name:'月华',     grow:2000, gain:640, exp:96, color:'#d6dbf0', petals:9, kind:'x'},
 
     /* 隐藏：靠条件触发，不属于杂交 */
     {id:'h_yue',  name:'月见草', grow:3000, gain:1600, exp:200, color:'#dcd4f0', petals:6, kind:'s'},
     {id:'h_yu',   name:'雨铃',   grow:1800, gain:520,  exp:70,  color:'#a9cfe0', petals:5, kind:'s'},
     {id:'h_chen', name:'晨露花', grow:780,  gain:260,  exp:40,  color:'#bfe4d8', petals:5, kind:'s'},
+    {id:'h_yuebai',name:'月光百合',grow:2200,gain:700,  exp:100, color:'#f4f2ff', petals:7, kind:'s'},
+    {id:'h_yudie',name:'雨蝶',   grow:1900, gain:560,  exp:76,  color:'#a9c4dc', petals:6, kind:'s'},
+    {id:'h_ying', name:'萤火草', grow:2600, gain:820,  exp:118, color:'#f2e79a', petals:8, kind:'s'},
+    {id:'h_shuang',name:'双色花',grow:3400, gain:1000, exp:140, color:'#d9b8e0', petals:10,kind:'s'},
     {id:'h_wu',   name:'无名花', grow:4800, gain:900,  exp:120, color:'#c9c3d6', petals:11,kind:'s'}
   ];
   var BYID = {}; F.forEach(function(f){ BYID[f.id] = f; });
@@ -234,7 +263,18 @@ svg.fl{display:block}
     {a:'lily', b:'clover',   out:'x_bai'},
     {a:'hydra',b:'hyacinth', out:'x_zi'},
     {a:'clover',b:'baby',    out:'x_san'},
-    {a:'lily', b:'eustoma',  out:'x_shuang'}
+    {a:'lily', b:'eustoma',  out:'x_shuang'},
+    {a:'violet',b:'lav',     out:'x_ziwu'},
+    {a:'carnation',b:'rose', out:'x_nkang'},
+    {a:'lily2',b:'eustoma',  out:'x_baihe'},
+    {a:'freesia',b:'sun',    out:'x_miyu'},
+    {a:'gardenia',b:'baby',  out:'x_zhixue'},
+    {a:'hibiscus',b:'cosmos',out:'x_jinxia'},
+    {a:'lotus',b:'lily',     out:'x_fuyue'},
+    {a:'tulip',b:'hyacinth', out:'x_shuangying'},
+    {a:'lily2',b:'baby',     out:'x_chuxue'},
+    {a:'sakura',b:'tanhua',  out:'x_muying'},
+    {a:'paeonia',b:'gardenia',out:'x_yuehua'}
   ];
   var RECMAP = {};
   RECIPES.forEach(function(r){ RECMAP[r.a + '+' + r.b] = r.out; RECMAP[r.b + '+' + r.a] = r.out; });
@@ -294,7 +334,7 @@ svg.fl{display:block}
   function blank(){
     var plots = []; for (var i = 0; i < MAX_PLOTS; i++) plots.push(null);
     return {v:2, coins:150, exp:0, land:4, plots:plots, dex:{}, mat:{}, bag:{},
-            deco:{}, equipped:[], bouq:{}, buffs:[], streak:0, lastHarvest:'', helperAt:0, helperName:''};
+            deco:{}, equipped:[], bouq:{}, buffs:[], streak:0, lastHarvest:'', helperAt:0, helperName:'', notes:[], log:[]};
   }
 
   function normalize(s){
@@ -303,6 +343,8 @@ svg.fl{display:block}
     ['dex','mat','bag','deco','bouq'].forEach(function(k){ if (!s[k] || typeof s[k] !== 'object') s[k] = {}; });
     if (!Array.isArray(s.equipped)) s.equipped = [];
     if (!Array.isArray(s.buffs)) s.buffs = [];
+    if (!Array.isArray(s.notes)) s.notes = [];
+    if (!Array.isArray(s.log)) s.log = [];
     if (typeof s.coins !== 'number') s.coins = 150;
     if (typeof s.exp !== 'number') s.exp = 0;
     if (typeof s.land !== 'number') s.land = 4;
@@ -356,7 +398,10 @@ svg.fl{display:block}
     var upTo = Math.min(now, limit);
     var grown = Math.max(0, upTo - p.plantedAt);
     var sec = seed ? seed.grow : 600;
-    var ratio = Math.max(0, Math.min(1, grown / (sec * 1000 / speedMul())));
+    var mul = speedMul();
+    if (p.pest) mul *= 0.55;
+    if (p.beeUntil && now < p.beeUntil) mul *= 1.3;
+    var ratio = Math.max(0, Math.min(1, grown / (sec * 1000 / mul)));
     var water = Math.max(0, Math.min(100, 100 - (now - p.wateredAt) / WATER_DECAY));
     var dead = now > limit + WILT_AFTER;
     return {ratio:ratio, water:water, dead:dead, ripe:ratio >= 1 && !dead};
@@ -444,7 +489,9 @@ svg.fl{display:block}
 
       html += '<div class="' + cls + '">' +
         '<div class="pname">' + seed.name + (p.hyb ? ' ·杂交' : '') + '</div>' +
-        '<div class="pmeta">' + (c.dead ? '清理后可重种' : (c.ratio >= 1 ? '已成熟' : '生长 ' + Math.round(c.ratio * 100) + '%')) + '</div>' +
+        '<div class="pmeta">' + (c.dead ? '清理后可重种'
+          : (p.pest ? '有小虫，长得慢了'
+          : (c.ratio >= 1 ? '已成熟' : '生长 ' + Math.round(c.ratio * 100) + '%' + (p.beeUntil && Date.now() < p.beeUntil ? ' · 蜜蜂忙' : '')))) + '</div>' +
         '<div class="pstage">' + stage + '</div>' +
         '<div class="pbar"><i style="width:' + (c.dead ? 0 : c.ratio * 100).toFixed(1) + '%"></i></div>' +
         '<div class="wbar"><i style="width:' + (c.dead ? 0 : c.water).toFixed(1) + '%"></i></div>' +
@@ -455,7 +502,9 @@ svg.fl{display:block}
               (c.ratio >= 1
                 ? '<button class="hyb" data-act="hyb" data-i="' + i + '">杂交</button>' +
                   '<button class="pri" data-act="harvest" data-i="' + i + '">收获</button>'
-                : '<button data-act="fert" data-i="' + i + '"' + (S.coins >= FERT_COST ? '' : ' disabled') + '>施肥</button>')) +
+                : (p.pest
+                    ? '<button class="pri" data-act="pest" data-i="' + i + '">除虫</button>'
+                    : '<button data-act="fert" data-i="' + i + '"' + (S.coins >= FERT_COST ? '' : ' disabled') + '>施肥</button>'))) +
         '</div></div>';
     }
     box.innerHTML = html;
@@ -562,9 +611,120 @@ svg.fl{display:block}
     box.innerHTML = html;
   }
 
+
+  /* ---------- 花园日记 & TA 留言 ---------- */
+  function logAdd(txt){
+    S.log.unshift({t: Date.now(), s: txt});
+    if (S.log.length > 18) S.log.length = 18;
+  }
+  function noteAdd(txt){
+    S.notes.unshift({t: Date.now(), s: txt});
+    if (S.notes.length > 6) S.notes.length = 6;
+  }
+  function clockOf(ts){
+    var d = new Date(ts);
+    var h = d.getHours(), m = d.getMinutes();
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+  }
+  function renderNote(){
+    var box = document.getElementById('taNote');
+    if (!box) return;
+    var n = S.notes && S.notes[0];
+    if (!n) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    box.innerHTML = '<div style="font-size:11.5px;color:#8b857a;margin-bottom:3px">' +
+      helperName() + ' 留了一句 · ' + clockOf(n.t) + '</div><div>' + n.s + '</div>';
+  }
+  function renderDiary(){
+    var box = document.getElementById('diary');
+    if (!box) return;
+    if (!S.log.length) { box.innerHTML = '还没有记录，种下第一株试试。'; return; }
+    box.innerHTML = S.log.map(function(e){
+      return '<div>' + clockOf(e.t) + ' · ' + e.s + '</div>';
+    }).join('');
+  }
+
+  /* ---------- 虫害 / 蜜蜂 ---------- */
+  function spawnEvents(){
+    var now = Date.now();
+    for (var i = 0; i < S.land; i++) {
+      var p = S.plots[i];
+      if (!p) continue;
+      var c = calc(p, now);
+      if (c.dead || c.ratio >= 1) continue;
+      if (!p.pest && Math.random() < 0.0007) {
+        p.pest = now;
+        logAdd(BYID[p.seed].name + ' 上来了小虫');
+      }
+      if (!p.beeUntil || now > p.beeUntil) {
+        if (Math.random() < 0.0025) {
+          p.beeUntil = now + 8 * 60 * 1000;
+          if (!p.pest) logAdd('蜜蜂来给 ' + BYID[p.seed].name + ' 授粉了');
+        }
+      }
+    }
+    save();
+  }
+  function removePest(i){
+    var p = S.plots[i]; if (!p || !p.pest) return;
+    p.pest = 0;
+    save(); renderAll();
+    toast('把虫子赶走了，' + BYID[p.seed].name + ' 又能正常长了');
+  }
+
+  /* ---------- TA 自动来访 ---------- */
+  var NOTE_POOL = [
+    '过来转了一圈，叶子长得挺好。',
+    '今天风有点大，我帮你把水浇足了。',
+    '有一株冒芽了，我多看了它两眼。',
+    '你不在的时候，我把虫子赶走了。',
+    '别熬夜太晚，花也要睡觉的。',
+    '坐在边上待了一会儿，挺安静的。',
+    '新开的那块地，土我翻过了。',
+    '帮你挑了一株施了点肥，别太心疼花露。'
+  ];
+  function taVisit(now){
+    var n = 0, pestDone = 0, fertDone = 0;
+    for (var i = 0; i < S.land; i++) {
+      var p = S.plots[i];
+      if (!p) continue;
+      var c = calc(p, now);
+      if (c.dead) continue;
+      if (p.pest) { p.pest = 0; pestDone++; }
+      if (c.water < 99.5) { p.wateredAt = now; n++; }
+    }
+    for (var j = 0; j < S.land; j++) {
+      var q = S.plots[j];
+      if (!q) continue;
+      var c2 = calc(q, now);
+      if (c2.dead || c2.ratio >= 1 || q.fert) continue;
+      var seed = BYID[q.seed];
+      q.plantedAt -= Math.round(seed.grow * (1 - c2.ratio) * 1000 * FERT_RATE / speedMul());
+      q.wateredAt = Math.max(q.wateredAt, now - 1);
+      q.fert = 1; fertDone = 1; break;
+    }
+    noteAdd(NOTE_POOL[Math.floor(Math.random() * NOTE_POOL.length)]);
+    var bits = [];
+    if (n) bits.push('浇了 ' + n + ' 株');
+    if (pestDone) bits.push('赶走 ' + pestDone + ' 处小虫');
+    if (fertDone) bits.push('施了一株肥');
+    logAdd('TA 来过：' + (bits.length ? bits.join('、') : '看了看花'));
+  }
+  function autoVisit(){
+    var now = Date.now();
+    if (!S.helperAt) { S.helperAt = now; save(); return 0; }
+    var n = Math.floor((now - S.helperAt) / HELPER_CD);
+    if (n <= 0) return 0;
+    n = Math.min(n, 3);
+    for (var k = 0; k < n; k++) taVisit(now);
+    S.helperAt += n * HELPER_CD;
+    if (S.helperAt < now - HELPER_CD) S.helperAt = now;
+    save(); return n;
+  }
+
   function renderAll(){
     renderHead();
-    if (view === 'garden') { renderPlots(); renderDeco(); }
+    if (view === 'garden') { renderPlots(); renderDeco(); renderNote(); renderDiary(); }
     else if (view === 'dex') renderDex();
     else if (view === 'shop') renderShop();
     else renderBouquet();
@@ -733,28 +893,30 @@ svg.fl{display:block}
   }
   function renderHelperBtn(){
     var btn = document.getElementById('btnHelper');
+    if (!btn) return;
     var left = S.helperAt + HELPER_CD - Date.now();
     if (left > 0) {
-      var m = Math.ceil(left / 60000);
-      btn.textContent = helperName() + ' 歇会儿（' + m + '分）';
-      btn.disabled = true;
+      var d = new Date(S.helperAt + HELPER_CD);
+      btn.textContent = helperName() + ' 约 ' + clockOf(d.getTime()) + ' 再来（自动）';
+      btn.disabled = false;
+      btn.setAttribute('data-mode', 'call');
     } else {
       btn.textContent = '请 ' + helperName() + ' 来帮忙';
       btn.disabled = false;
     }
   }
+  var CALL_CD = 60 * 60 * 1000;
+  var lastCall = 0;
   function callHelper(){
-    if (S.helperAt + HELPER_CD > Date.now()) { toast('刚帮过，让它歇一会儿'); return; }
-    var n = waterAll(true), f = 0;
-    for (var i = 0; i < S.land; i++) {
-      var p = S.plots[i];
-      if (!p) continue;
-      var c = calc(p, Date.now());
-      if (!c.dead && c.ratio < 1 && !p.fert) { if (fert(i, true)) { f = 1; break; } }
+    var now = Date.now();
+    if (now - lastCall < CALL_CD) {
+      toast('刚喊过，再等 ' + Math.ceil((CALL_CD - (now - lastCall)) / 60000) + ' 分钟');
+      return;
     }
-    S.helperAt = Date.now();
+    taVisit(now);
+    lastCall = now;
     save(); renderAll();
-    toast(helperName() + ' 来过了：浇了 ' + n + ' 株，' + (f ? '还顺手施了一株肥' : '顺便看了看花'));
+    toast(helperName() + ' 来过了');
   }
 
   /* ---------- 花束 ---------- */
@@ -813,6 +975,7 @@ svg.fl{display:block}
       if (act === 'pick') { openPick(i); return; }
       if (act === 'water') { water(i); return; }
       if (act === 'fert') { fert(i); return; }
+      if (act === 'pest') { removePest(i); return; }
       if (act === 'harvest') { harvest(i); renderAll(); return; }
       if (act === 'hyb') { doHybrid(i); return; }
       if (act === 'clear') { clearPlot(i); return; }
@@ -888,9 +1051,10 @@ svg.fl{display:block}
   };
 
   S = load();
+  autoVisit();
   save();
   switchView('garden');
-  setInterval(function(){ if (view === 'garden') { renderPlots(); renderHead(); renderHelperBtn(); } else { renderHead(); } }, 1200);
+  setInterval(function(){ spawnEvents(); autoVisit(); if (view === 'garden') { renderPlots(); renderHead(); renderHelperBtn(); renderNote(); } else { renderHead(); } }, 1200);
 })();
 </script>
 </body>
