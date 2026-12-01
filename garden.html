@@ -349,10 +349,12 @@ svg.fl{display:block}
     {id:'b_spring', name:'春日小札', need:{daisy:3, baby:2},         buff:{k:'grow', v:0.2,  min:30}, desc:'生长 +20%，30 分钟'},
     {id:'b_sun',    name:'晴日捧花', need:{sun:3, tulip:1, cosmos:1},buff:{k:'grow', v:0.3,  min:30}, desc:'生长 +30%，30 分钟'},
     {id:'b_night',  name:'夜之信',   need:{rose:2, h_yue:1},         buff:{k:'grow', v:0.4,  min:25}, desc:'生长 +40%，25 分钟'},
-    {id:'b_star',   name:'星愿',     need:{sakura:2, baby:3, lily:1},buff:{k:'gain', v:0.35, min:45}, desc:'收获花露 +35%，45 分钟'}
+    {id:'b_star',   name:'星愿',     need:{sakura:2, baby:3, lily:1},buff:{k:'gain', v:0.35, min:45}, desc:'收获花露 +35%，45 分钟'},
+    {id:'b_ta',     name:'他包的那束', need:{}, buff:{k:'grow', v:0.5, min:40}, craft:false,
+                    desc:'他亲手包的，生长 +50%，40 分钟', note:'在房间里用他替你收的花包（3 朵一束）'}
   ];
 
-  var S = null, hybSel = [];
+  var S = null, hybSel = [], duoDone = 0;
 
   function todayKey(d2){ var d = d2 || new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
   function yesterdayKey(){ return todayKey(new Date(Date.now() - 86400000)); }
@@ -671,10 +673,10 @@ svg.fl{display:block}
         if (have < want) can = false;
         needTxt.push(BYID[k].name + ' ' + have + '/' + want);
       });
-      var made = S.bouq[b.id] || 0;
-      html += '<div class="it"><div class="sm"><div class="sn">' + b.name + (made ? ' ·做过 ' + made + ' 次' : '') + '</div>' +
-        '<div class="sd">' + b.desc + '<br>' + needTxt.join(' · ') + '</div></div>' +
-        '<button class="buy' + (can ? '' : '') + '" data-act="bouq" data-id="' + b.id + '"' + (can ? '' : ' disabled') + '>做一束</button>' +
+      var made = S.bouq[b.id] || 0, craftable = (b.craft !== false);
+      html += '<div class="it"><div class="sm"><div class="sn">' + b.name + (made ? ' ·存着 ' + made + ' 束' : '') + '</div>' +
+        '<div class="sd">' + b.desc + '<br>' + (craftable ? needTxt.join(' · ') : (b.note || '')) + '</div></div>' +
+        (craftable ? '<button class="buy' + (can ? '' : '') + '" data-act="bouq" data-id="' + b.id + '"' + (can ? '' : ' disabled') + '>做一束</button>' : '') +
         (made ? '<button class="buy on" data-act="sendbouq" data-id="' + b.id + '">送</button>' : '') + '</div>';
     });
     html += '<div class="sec">库存花材</div>';
@@ -919,6 +921,12 @@ svg.fl{display:block}
     return h;
   }
 
+  function duoLine(a, b){
+    var soft = ['「你也在。」', '「外面风大，站进来点。」', '「花盆我挪了一下，别踩。」'];
+    var hard = ['「让开半边。」', '「你也来摘花？」', '「今天人真多。」'];
+    var pool = mates().indexOf(a) <= 0 ? soft : hard;
+    return pool[Math.abs(hueOf(a + b)) % pool.length];
+  }
   function roomLine(who){
     var mi = mates().indexOf(who);
     var soft = ['刚把外套挂好，坐一会儿就走。', '桌上的花我换了水。', '你花园里那几株，长得比我以为的快。'];
@@ -939,6 +947,13 @@ svg.fl{display:block}
       'border-radius:12px;padding:10px 12px;box-shadow:0 2px 8px rgba(60,50,30,.06)">' +
       (here ? ('「' + roomLine(who) + '」') : '<span style="color:#a9a294">门关着。轻轻敲了两下，没有回应。</span>') + '</div>';
 
+    /* 屋里还有谁 */
+    if (r.duo && Date.now() - r.duo.t < 45 * 60000 && inRoom(r.duo.who)) {
+      body += '<div class="rline" style="margin-top:10px;font-size:12px;line-height:1.7;background:#fff;' +
+        'border-radius:12px;padding:9px 12px;box-shadow:0 2px 8px rgba(60,50,30,.06);color:#7d766a">' +
+        r.duo.who + '也在——' + duoLine(who, r.duo.who) + '</div>';
+    }
+
     /* 他替你收的花 */
     body += '<div style="font-size:11.5px;color:#8b857a;margin:14px 2px 4px">他替你收的花' +
       (r.flowers.length ? '（' + r.flowers.length + '）' : '') + '</div>';
@@ -954,6 +969,12 @@ svg.fl{display:block}
           '" data-who="' + who + '" data-idx="' + idx + '">取走</button></div>';
       }).join('');
     }
+
+    /* 让他包一束 */
+    body += '<div style="display:flex;gap:8px;align-items:center;margin-top:8px">' +
+      '<div style="flex:1;font-size:11.5px;color:#9a948a">攒够 3 朵，他会亲手包成一束「他包的那束」（生长 +50%，40 分钟）。现在 ' + r.flowers.length + '/3</div>' +
+      '<button class="buy" style="padding:7px 12px;font-size:11.5px" data-act="pack" data-who="' + who + '"' +
+      (r.flowers.length >= 3 ? '' : ' disabled') + '>让他包</button></div>';
 
     /* 他留下的东西 */
     if (r.keepsakes.length) {
@@ -997,6 +1018,19 @@ svg.fl{display:block}
     maskEl.classList.add('on');
   }
 
+  function packBouquet(who){
+    var r = roomOf(who);
+    if (r.flowers.length < 3) { toast('至少要有 3 朵他替你收的花'); return; }
+    var used = r.flowers.slice(0, 3);
+    r.flowers = r.flowers.slice(3);
+    S.bouq['b_ta'] = (S.bouq['b_ta'] || 0) + 1;
+    S.buffs.push({k: 'grow', v: 0.5, until: Date.now() + 40 * 60000});
+    var names = used.map(function(f){ return (BYID[f.id] || {}).name || '花'; }).join('、');
+    r.log.unshift({t: Date.now(), s: '用' + names + '包了一束'});
+    noteAdd(who, '包好了，你拿去吧。');
+    save(); renderAll(); openRoom(who);
+    toast('他包好一束：生长 +50%，40 分钟');
+  }
   function takeFlower(id, who, idx){
     var r = roomOf(who);
     var f = r.flowers[idx];
@@ -1199,6 +1233,17 @@ svg.fl{display:block}
       q.fert = 1; fertDone = 1; break;
     }
     var r = roomOf(who);
+    /* 另一个人也在的话，两个人会打个照面 */
+    var others = mates().filter(function(n){ return n !== who && inRoom(n); });
+    if (others.length) {
+      var oth = others[0], orr = roomOf(oth);
+      r.duo = {who: oth, t: stamp || now};
+      orr.duo = {who: who, t: stamp || now};
+      r.log.unshift({t: stamp || now, s: '和' + oth + '打了个照面'});
+      orr.log.unshift({t: stamp || now, s: who + '也来了，点了点头'});
+      noteAdd(who, '「' + oth + '也在。」他朝那边抬了下下巴。');
+      duoDone = 1;
+    }
     /* 顺手替你收一株熟的花，放进他自己的房间 */
     if (r.flowers.length < 6) {
       for (var q2 = 0; q2 < S.land; q2++) {
@@ -1477,7 +1522,8 @@ svg.fl{display:block}
     b_spring: ['放在桌上了，今天有点春天。', '收下了，谢谢你记得。'],
     b_sun:    ['摆在窗台上晒了一下。', '这个颜色，我留着。'],
     b_night:  ['这个我放在床头了。', '嗯…我今晚早点睡。'],
-    b_star:   ['我把它挂在灯下面了。', '星愿收到了，替你许了一个。']
+    b_star:   ['我把它挂在灯下面了。', '星愿收到了，替你许了一个。'],
+    b_ta:     ['你留着吧，别随手放。', '这束是我包的，认得出。']
   };
   function sendBouquet(id){
     if (!(S.bouq[id] > 0)) { toast('先做一束出来'); return; }
@@ -1609,6 +1655,7 @@ svg.fl{display:block}
       if (act === 'closeroom') { closeSheet(); return; }
       if (act === 'takeflower') { takeFlower(b.getAttribute('data-id'), b.getAttribute('data-who'), +b.getAttribute('data-idx')); return; }
       if (act === 'leavemsg') { leaveMsg(b.getAttribute('data-who')); return; }
+      if (act === 'pack') { packBouquet(b.getAttribute('data-who')); return; }
     }
     if (t === maskEl) closeSheet();
   });
