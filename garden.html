@@ -309,8 +309,9 @@ svg.fl{display:block}
   function plotCost(i){ return 120 * (i - 3); }
   function plotLevel(i){ return Math.ceil(i / 2); }
 
-  /* ---------- TA 名字：从站点本地数据里捡第一个联系人 ---------- */
-  function taName(){
+  /* ---------- 帮忙的人：从站点本地数据里读出所有联系人 ---------- */
+  function taNames(){
+    var out = [];
     try {
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
@@ -324,17 +325,29 @@ svg.fl{display:block}
         for (var j = 0; j < ids.length; j++) {
           var c = chats[ids[j]];
           var nm = c && (c.name || c.nick || (c.persona && c.persona.name));
-          if (nm && String(nm).trim()) return String(nm).trim().slice(0, 6);
+          nm = nm && String(nm).trim().slice(0, 8);
+          if (nm && out.indexOf(nm) < 0) out.push(nm);
+          if (out.length >= 3) break;
         }
+        if (out.length >= 3) break;
       }
     } catch (e) {}
-    return S && S.helperName ? S.helperName : 'TA';
+    if (!out.length && S && S.mates && S.mates.length) out = S.mates.slice();
+    if (!out.length) out = ['TA'];
+    return out;
   }
+  function mates(){
+    var n = taNames();
+    if (S && (!S.mates || S.mates.join('|') !== n.join('|'))) { S.mates = n; save(); }
+    return n;
+  }
+  function matesLabel(){ return mates().join('、'); }
+  function pickMate(){ var m = mates(); return m[Math.floor(Math.random() * m.length)]; }
 
   function blank(){
     var plots = []; for (var i = 0; i < MAX_PLOTS; i++) plots.push(null);
     return {v:2, coins:150, exp:0, land:4, plots:plots, dex:{}, mat:{}, bag:{},
-            deco:{}, equipped:[], bouq:{}, buffs:[], streak:0, lastHarvest:'', helperAt:0, helperName:'', notes:[], log:[]};
+            deco:{}, equipped:[], bouq:{}, buffs:[], streak:0, lastHarvest:'', helperAt:0, helperName:'', mates:[], notes:[], log:[]};
   }
 
   function normalize(s){
@@ -345,6 +358,7 @@ svg.fl{display:block}
     if (!Array.isArray(s.buffs)) s.buffs = [];
     if (!Array.isArray(s.notes)) s.notes = [];
     if (!Array.isArray(s.log)) s.log = [];
+    if (!Array.isArray(s.mates)) s.mates = [];
     if (typeof s.coins !== 'number') s.coins = 150;
     if (typeof s.exp !== 'number') s.exp = 0;
     if (typeof s.land !== 'number') s.land = 4;
@@ -613,12 +627,12 @@ svg.fl{display:block}
 
 
   /* ---------- 花园日记 & TA 留言 ---------- */
-  function logAdd(txt){
-    S.log.unshift({t: Date.now(), s: txt});
+  function logAdd(txt, t){
+    S.log.unshift({t: t || Date.now(), s: txt});
     if (S.log.length > 18) S.log.length = 18;
   }
-  function noteAdd(txt){
-    S.notes.unshift({t: Date.now(), s: txt});
+  function noteAdd(who, txt, t){
+    S.notes.unshift({t: t || Date.now(), who: who || 'TA', s: txt});
     if (S.notes.length > 6) S.notes.length = 6;
   }
   function clockOf(ts){
@@ -630,10 +644,15 @@ svg.fl{display:block}
     var box = document.getElementById('taNote');
     if (!box) return;
     var n = S.notes && S.notes[0];
-    if (!n) { box.style.display = 'none'; return; }
+    if (!n) {
+      box.style.display = '';
+      box.innerHTML = '<div style="font-size:11.5px;color:#8b857a">会来帮忙：' + matesLabel() +
+        '（每 4 小时会有人自己来一趟）</div>';
+      return;
+    }
     box.style.display = '';
     box.innerHTML = '<div style="font-size:11.5px;color:#8b857a;margin-bottom:3px">' +
-      helperName() + ' 留了一句 · ' + clockOf(n.t) + '</div><div>' + n.s + '</div>';
+      (n.who || 'TA') + ' 留了一句 · ' + clockOf(n.t) + '</div><div>' + n.s + '</div>';
   }
   function renderDiary(){
     var box = document.getElementById('diary');
@@ -683,7 +702,9 @@ svg.fl{display:block}
     '新开的那块地，土我翻过了。',
     '帮你挑了一株施了点肥，别太心疼花露。'
   ];
-  function taVisit(now){
+  function taVisit(now, who, stamp){
+    who = who || pickMate();
+    stamp = stamp || now;
     var n = 0, pestDone = 0, fertDone = 0;
     for (var i = 0; i < S.land; i++) {
       var p = S.plots[i];
@@ -703,12 +724,12 @@ svg.fl{display:block}
       q.wateredAt = Math.max(q.wateredAt, now - 1);
       q.fert = 1; fertDone = 1; break;
     }
-    noteAdd(NOTE_POOL[Math.floor(Math.random() * NOTE_POOL.length)]);
+    noteAdd(who, NOTE_POOL[Math.floor(Math.random() * NOTE_POOL.length)], stamp);
     var bits = [];
     if (n) bits.push('浇了 ' + n + ' 株');
     if (pestDone) bits.push('赶走 ' + pestDone + ' 处小虫');
     if (fertDone) bits.push('施了一株肥');
-    logAdd('TA 来过：' + (bits.length ? bits.join('、') : '看了看花'));
+    logAdd(who + ' 来过：' + (bits.length ? bits.join('、') : '看了看花'), stamp);
   }
   function autoVisit(){
     var now = Date.now();
@@ -716,7 +737,7 @@ svg.fl{display:block}
     var n = Math.floor((now - S.helperAt) / HELPER_CD);
     if (n <= 0) return 0;
     n = Math.min(n, 3);
-    for (var k = 0; k < n; k++) taVisit(now);
+    for (var k = 0; k < n; k++) taVisit(now, pickMate(), S.helperAt + (k + 1) * HELPER_CD);
     S.helperAt += n * HELPER_CD;
     if (S.helperAt < now - HELPER_CD) S.helperAt = now;
     save(); return n;
@@ -885,25 +906,18 @@ svg.fl{display:block}
   }
 
   /* ---------- TA 来帮忙 ---------- */
-  function helperName(){
-    if (S.helperName) return S.helperName;
-    var n = taName();
-    if (n && n !== 'TA') { S.helperName = n; save(); }
-    return n;
-  }
+
   function renderHelperBtn(){
     var btn = document.getElementById('btnHelper');
     if (!btn) return;
     var left = S.helperAt + HELPER_CD - Date.now();
     if (left > 0) {
       var d = new Date(S.helperAt + HELPER_CD);
-      btn.textContent = helperName() + ' 约 ' + clockOf(d.getTime()) + ' 再来（自动）';
-      btn.disabled = false;
-      btn.setAttribute('data-mode', 'call');
+      btn.textContent = '下一位约 ' + clockOf(d.getTime()) + ' 来（自动）';
     } else {
-      btn.textContent = '请 ' + helperName() + ' 来帮忙';
-      btn.disabled = false;
+      btn.textContent = '喊 ' + matesLabel() + ' 来一趟';
     }
+    btn.disabled = false;
   }
   var CALL_CD = 60 * 60 * 1000;
   var lastCall = 0;
@@ -913,10 +927,11 @@ svg.fl{display:block}
       toast('刚喊过，再等 ' + Math.ceil((CALL_CD - (now - lastCall)) / 60000) + ' 分钟');
       return;
     }
-    taVisit(now);
+    var who = pickMate();
+    taVisit(now, who);
     lastCall = now;
     save(); renderAll();
-    toast(helperName() + ' 来过了');
+    toast(who + ' 来过了');
   }
 
   /* ---------- 花束 ---------- */
