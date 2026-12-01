@@ -503,6 +503,40 @@ svg.fl{display:block}
     return out.slice(0, 3);
   }
 
+  function escA(v){ return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+  function taMap(t){
+    var out = [];
+    try {
+      var list = (t && Array.isArray(t.contacts)) ? t.contacts : null;
+      (list || []).forEach(function(c){
+        if (!c || typeof c !== 'object') return;
+        var nm = String(c.fixedName || c.name || c.chatName || (c.persona && c.persona.name) || '').trim().slice(0, 8);
+        var cid = String(c.id || '').trim();
+        if (!nm || nm === '未命名') return;
+        for (var i = 0; i < out.length; i++) if (out[i].n === nm) return;
+        out.push({n: nm, id: cid});
+      });
+    } catch (e) {}
+    return out.slice(0, 3);
+  }
+  function saveTaMap(mp){
+    if (!mp || !mp.length) return;
+    try { localStorage.setItem('jy-ta-ids', JSON.stringify(mp)); } catch (e) {}
+    try { localStorage.setItem('jy-ta-names', JSON.stringify(mp.map(function(x){ return x.n; }))); } catch (e) {}
+  }
+  function taIdOf(name){
+    var mp = [];
+    try { mp = JSON.parse(localStorage.getItem('jy-ta-ids') || '[]') || []; } catch (e) {}
+    for (var i = 0; i < mp.length; i++) if (mp[i] && mp[i].n === name) return mp[i].id || '';
+    return '';
+  }
+  function goChat(who){
+    var id = taIdOf(who);
+    try { localStorage.setItem('jy-open-chat', JSON.stringify({ id: id, name: who })); } catch (e) {}
+    location.href = './index.html';
+  }
+
   function taNames(){
     var out = [];
     try {
@@ -519,6 +553,7 @@ svg.fl{display:block}
         var o = null;
         try { o = JSON.parse(v); } catch (e) { continue; }
         var ns = namesFromTree(o);
+        saveTaMap(taMap(o));
         if (ns.length) { out = ns; break; }
       }
     } catch (e) {}
@@ -556,6 +591,7 @@ svg.fl{display:block}
           g.onsuccess = function(){
             try {
               var ns = namesFromTree(g.result);
+              saveTaMap(taMap(g.result));
               if (ns.length) apply(ns);
             } catch (e) {}
             try { db.close(); } catch (e) {}
@@ -1405,6 +1441,8 @@ svg.fl{display:block}
       ? '他正待在房间里。'
       : (r.flowers.length || r.got.length ? '人不在，桌上还摆着他收下的花。' : '房间空着，东西都收得很整齐。');
     var body = roomScene(who);
+    body += '<div style="margin:12px 0 4px"><button class="buy" style="width:100%;padding:10px 0" ' +
+      'data-act="gotochat" data-id="' + escA(who) + '">去和 ' + escA(who) + ' 聊天</button></div>';
 
     /* 状态 */
     body += '<div class="rline" style="margin-top:10px;font-size:12.5px;line-height:1.6;background:#fff;' +
@@ -2268,6 +2306,7 @@ svg.fl{display:block}
       }
       if (act === 'col') { claimCol(b.getAttribute('data-id')); return; }
       if (act === 'room') { openRoom(b.getAttribute('data-id')); return; }
+      if (act === 'gotochat') { goChat(b.getAttribute('data-id')); return; }
       if (act === 'roombuy') { buyRoomGood(b.getAttribute('data-id'), b.getAttribute('data-who')); return; }
       if (act === 'closeroom') { closeSheet(); return; }
       if (act === 'takeflower') { takeFlower(b.getAttribute('data-id'), b.getAttribute('data-who'), +b.getAttribute('data-idx')); return; }
