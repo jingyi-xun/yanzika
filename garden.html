@@ -350,8 +350,7 @@ svg.fl{display:block}
     {id:'b_sun',    name:'晴日捧花', need:{sun:3, tulip:1, cosmos:1},buff:{k:'grow', v:0.3,  min:30}, desc:'生长 +30%，30 分钟'},
     {id:'b_night',  name:'夜之信',   need:{rose:2, h_yue:1},         buff:{k:'grow', v:0.4,  min:25}, desc:'生长 +40%，25 分钟'},
     {id:'b_star',   name:'星愿',     need:{sakura:2, baby:3, lily:1},buff:{k:'gain', v:0.35, min:45}, desc:'收获花露 +35%，45 分钟'},
-    {id:'b_ta',     name:'他包的那束', need:{}, buff:{k:'grow', v:0.5, min:40}, craft:false,
-                    desc:'他亲手包的，生长 +50%，40 分钟', note:'在房间里用他替你收的花包（3 朵一束）'}
+    
   ];
 
   var S = null, hybSel = [], duoDone = 0;
@@ -406,7 +405,7 @@ svg.fl{display:block}
   function blank(){
     var plots = []; for (var i = 0; i < MAX_PLOTS; i++) plots.push(null);
     return {v:2, coins:150, exp:0, land:4, plots:plots, dex:{}, mat:{}, bag:{},
-            deco:{}, equipped:[], bouq:{}, buffs:[], streak:0, lastHarvest:'', helperAt:0, helperName:'', mates:[], notes:[], log:[]};
+            deco:{}, equipped:[], bouq:{}, buffs:[], streak:0, lastHarvest:'', helperAt:0, helperName:'', mates:[], notes:[], log:[], taBouq:[]};
   }
 
   function normalize(s){
@@ -418,6 +417,7 @@ svg.fl{display:block}
     if (!Array.isArray(s.notes)) s.notes = [];
     if (!Array.isArray(s.log)) s.log = [];
     if (!Array.isArray(s.mates)) s.mates = [];
+    if (!Array.isArray(s.taBouq)) s.taBouq = [];
     if (typeof s.coins !== 'number') s.coins = 150;
     if (typeof s.exp !== 'number') s.exp = 0;
     if (typeof s.land !== 'number') s.land = 4;
@@ -679,6 +679,15 @@ svg.fl{display:block}
         (craftable ? '<button class="buy' + (can ? '' : '') + '" data-act="bouq" data-id="' + b.id + '"' + (can ? '' : ' disabled') + '>做一束</button>' : '') +
         (made ? '<button class="buy on" data-act="sendbouq" data-id="' + b.id + '">送</button>' : '') + '</div>';
     });
+    if (S.taBouq && S.taBouq.length) {
+      html += '<div class="sec">他包的花束（名字是他起的）</div>';
+      S.taBouq.forEach(function(t, idx){
+        html += '<div class="it"><div class="sm"><div class="sn">' + t.name + '</div>' +
+          '<div class="sd">' + t.who + ' 用 ' + t.ids.map(function(x){ return (BYID[x] || {}).name || '花'; }).join('、') +
+          ' 包的<br>' + t.desc + '</div></div>' +
+          '<button class="buy on" data-act="sendta" data-idx="' + idx + '" data-who="' + t.who + '">送</button></div>';
+      });
+    }
     html += '<div class="sec">库存花材</div>';
     var mats = [];
     F.forEach(function(f){ if (S.mat[f.id]) mats.push('<span class="buff">' + f.name + ' ' + S.mat[f.id] + '</span>'); });
@@ -1018,18 +1027,53 @@ svg.fl{display:block}
     maskEl.classList.add('on');
   }
 
+  function taBouquetName(who, ids){
+    var nick = who.length > 2 ? who.slice(-2) : who;
+    var list = ids.slice().sort(function(a, b){
+      return ((BYID[b] || {}).price || 0) - ((BYID[a] || {}).price || 0);
+    });
+    var main = BYID[list[0]] || {name: '花', id: 'daisy'};
+    var rare = ids.some(function(x){ return (BYID[x] || {}).kind === 's'; });
+    var suf = ['手札', '小束', '随手束', '窗台束', '夜里束', '旧报纸束', '一小把'];
+    var k = Math.abs(hueOf(who + ids.join(','))) % suf.length;
+    return (rare ? '★ ' : '') + nick + '·' + main.name + suf[k];
+  }
   function packBouquet(who){
     var r = roomOf(who);
     if (r.flowers.length < 3) { toast('至少要有 3 朵他替你收的花'); return; }
     var used = r.flowers.slice(0, 3);
     r.flowers = r.flowers.slice(3);
-    S.bouq['b_ta'] = (S.bouq['b_ta'] || 0) + 1;
-    S.buffs.push({k: 'grow', v: 0.5, until: Date.now() + 40 * 60000});
+    var ids = used.map(function(f){ return f.id; });
+    var rare = ids.some(function(x){ return (BYID[x] || {}).kind === 's'; });
+    var nm = taBouquetName(who, ids);
+    var buff = rare ? {k: 'grow', v: 0.6, min: 60} : {k: 'grow', v: 0.5, min: 40};
+    S.taBouq.unshift({
+      name: nm, who: who, ids: ids, rare: !!rare,
+      desc: (rare ? '生长 +60%，60 分钟（里面有一朵隐藏花）' : '生长 +50%，40 分钟'),
+      buff: buff, t: Date.now()
+    });
+    if (S.taBouq.length > 12) S.taBouq.length = 12;
+    S.buffs.push({k: buff.k, v: buff.v, until: Date.now() + buff.min * 60000});
     var names = used.map(function(f){ return (BYID[f.id] || {}).name || '花'; }).join('、');
-    r.log.unshift({t: Date.now(), s: '用' + names + '包了一束'});
-    noteAdd(who, '包好了，你拿去吧。');
+    r.log.unshift({t: Date.now(), s: '用' + names + '包了一束「' + nm + '」'});
+    noteAdd(who, '包好了，叫「' + nm + '」，你拿去吧。');
     save(); renderAll(); openRoom(who);
-    toast('他包好一束：生长 +50%，40 分钟');
+    toast('他包好一束「' + nm + '」');
+  }
+  function sendTaBouquet(idx, who){
+    var t = (S.taBouq || [])[idx];
+    if (!t) { toast('这束已经不在了'); closeSheet(); return; }
+    S.taBouq.splice(idx, 1);
+    var mi = mates().indexOf(t.who);
+    var tone = (mi <= 0)
+      ? ['「' + t.name + '」…名字我记着。', '（他把花束转了个方向，让花朝光）', '你留着吧，我这束放窗台。']
+      : ['这名字起得还行。', '「' + t.name + '」，行吧。', '放桌上了，别老往我这儿塞。'];
+    noteAdd(t.who, tone[Math.abs(hueOf(t.name)) % tone.length]);
+    var rr = roomOf(t.who);
+    rr.log.unshift({t: Date.now(), s: '把「' + t.name + '」交还给了他'});
+    logAdd('你把「' + t.name + '」送回了' + t.who + '的房间');
+    save(); renderAll();
+    toast('「' + t.name + '」送回' + t.who + '的房间了');
   }
   function takeFlower(id, who, idx){
     var r = roomOf(who);
@@ -1656,6 +1700,7 @@ svg.fl{display:block}
       if (act === 'takeflower') { takeFlower(b.getAttribute('data-id'), b.getAttribute('data-who'), +b.getAttribute('data-idx')); return; }
       if (act === 'leavemsg') { leaveMsg(b.getAttribute('data-who')); return; }
       if (act === 'pack') { packBouquet(b.getAttribute('data-who')); return; }
+      if (act === 'sendta') { sendTaBouquet(+b.getAttribute('data-idx'), b.getAttribute('data-who')); return; }
     }
     if (t === maskEl) closeSheet();
   });
