@@ -535,6 +535,38 @@ svg.fl{display:block}
   }
   function soilSpeed(v){ return [1, 1.18, 1.35][v || 0] || 1; }
   function soilGain(v){ return [1, 1.10, 1.25][v || 0] || 1; }
+
+  /* ---------- 种植进阶 ---------- */
+  var GRADE = [
+    {id:'t', name:'普通', mul:1.00, c:'#8b857a'},
+    {id:'g', name:'好',   mul:1.25, c:'#5f8a5a'},
+    {id:'s', name:'精',   mul:1.65, c:'#c9a35b'}
+  ];
+  function lightOf(i){ return (i % 3 === 0) ? 'sun' : ((i % 3 === 1) ? 'shade' : 'any'); }
+  function lightName(x){ return x === 'sun' ? '向阳' : (x === 'shade' ? '背阴' : '不限'); }
+  function lightNeed(seed){
+    if (!seed || !seed.id) return 'any';
+    var h = 0;
+    for (var k = 0; k < seed.id.length; k++) h = (h * 31 + seed.id.charCodeAt(k)) % 997;
+    return h % 3 === 0 ? 'sun' : (h % 3 === 1 ? 'shade' : 'any');
+  }
+  function lightMul(p, seed){
+    var need = lightNeed(seed), have = p.light || 'any';
+    if (need === 'any' || have === 'any') return 1;
+    return need === have ? 1.12 : 0.82;
+  }
+  function fatigueMul(p){ return Math.max(0.6, 1 - 0.004 * (p.fat || 0)); }
+  function protectOn(k){ var pr = S.protect || {}; return !!pr[k]; }
+  function seasonGrowX(){
+    var g = seasonGrow();
+    if (seasonOf() === 'winter' && protectOn('w')) g = Math.max(g, 0.95);
+    return g;
+  }
+  function nursery(){
+    if (!Array.isArray(S.nursery)) S.nursery = [null, null, null, null];
+    return S.nursery;
+  }
+  var NURSE_MIN = 25 * 60 * 1000;
   function stageName(r){
     if (r >= 1) return '成熟';
     if (r >= 0.55) return '含苞';
@@ -845,7 +877,7 @@ svg.fl{display:block}
     var upTo = Math.min(now, limit);
     var grown = Math.max(0, upTo - p.plantedAt);
     var sec = seed ? seed.grow : 600;
-    var sg = seasonGrow();
+    var sg = seasonGrowX();
     if (greenActive()) sg = Math.max(1, sg);
     var mul = speedMul() * soilSpeed(p.soil) * sg * lvSpeedMul(levelOf(S.exp));
     if (greenActive()) mul *= 1.25;
@@ -853,6 +885,9 @@ svg.fl{display:block}
     if (weatherKind() === 'storm') mul *= 0.7;
     if (weatherKind() === 'frost') mul *= 0.85;
     if (p.pest) mul *= 0.55;
+    mul *= lightMul(p, seed) * fatigueMul(p);
+    if (p.trim) mul *= 0.8;
+    if (p.disease) mul *= 0.45;
     if (p.beeUntil && now < p.beeUntil) mul *= 1.3;
     var full = sec * 1000 * GROW_SLOW / mul;
     var ratio = Math.max(0, Math.min(1, grown / full));
@@ -948,7 +983,7 @@ svg.fl{display:block}
         var scan = sv < 2 && lv >= sreq && S.coins >= scost;
         var slabel = sv === 0 ? '沃土 ' + scost + ' 花露' : (sv === 1 ? '金土 ' + scost + ' 花露' : '已是金土');
         html += '<div class="plot ground"><div>空地 · ' + SOIL_NAME[sv] + '</div>' +
-          '<div style="font-size:11px">点这里种下一株</div>' +
+          '<div style="font-size:11px">' + lightName(lightOf(i)) + ' · 点这里种下一株</div>' +
           '<button class="buy" data-act="pick" data-i="' + i + '" style="margin-top:6px">种植</button>' +
           '<button class="buy" data-act="soil" data-i="' + i + '"' + (scan ? '' : ' disabled') +
             ' style="margin-top:5px">' + (sv >= 2 ? slabel : (lv < sreq ? '需 Lv ' + sreq : slabel)) + '</button></div>';
@@ -963,6 +998,15 @@ svg.fl{display:block}
       var soilLv = p.soil || 0;
       if (c.dead) cls += ' dead'; else if (c.water <= 0) cls += ' dry';
       if (hybSel.indexOf(i) >= 0) cls += ' sel';
+
+      var tags = [];
+      if (p.disease) tags.push('<span style="color:#b0764a">病害</span>');
+      if (p.trim) tags.push('<span style="color:#7f9a72">已打顶</span>');
+      if (p.strong) tags.push('<span style="color:#8fbe7d">壮苗</span>');
+      if ((p.fat || 0) >= 30) tags.push('<span style="color:#b07a5a">地力 ' + Math.max(0, 100 - Math.round(p.fat || 0)) + '%</span>');
+      tags.push('<span style="color:#9a948a">' + lightName(p.light || lightOf(i)) + '</span>' +
+        ((p.light || lightOf(i)) !== 'any' && lightNeed(seed) !== 'any' && (p.light || lightOf(i)) !== lightNeed(seed)
+          ? '<span style="color:#b07a5a">不太合适</span>' : ''));
 
       html += '<div class="' + cls + '">' +
         '<div class="pname">' + seed.name + (p.hyb ? ' ·杂交' : '') +
@@ -986,7 +1030,10 @@ svg.fl{display:block}
                     : '<button data-act="fert" data-i="' + i + '"' + (S.coins >= FERT_COST ? '' : ' disabled') + '>施肥</button>'))) +
           (c.dead ? '' : '<button data-act="items" data-i="' + i + '"' +
             ((S.items.f1 || S.items.f2 || S.items.ripe) ? '' : ' style="opacity:.5"') + '>道具</button>') +
-        '</div></div>';
+          (c.dead ? '' : (p.disease ? '<button class="pri" data-act="cure" data-i="' + i + '">治病 60</button>' : '')) +
+          (c.dead ? '' : ((c.ratio < 1 && !p.trim) ? '<button data-act="trim" data-i="' + i + '">打顶</button>' : '')) +
+        '</div>' +
+        '<div class="pmeta" style="color:#a9a294;font-size:10.5px">' + tags.join(' · ') + '</div></div>';
     }
     box.innerHTML = html;
   }
@@ -1283,6 +1330,16 @@ svg.fl{display:block}
       '<div class="sm"><div class="sn">自动浇水器</div><div class="sd">' +
       (aw > 0 ? ('正在工作 · 还剩 ' + fmtDur(aw / 1000)) : ('12 小时内不用手动浇水')) + '</div></div>' +
       '<button class="buy" data-act="shopitem" data-k="sprink"' + (S.coins >= 350 ? '' : ' disabled') + '>350</button></div>';
+    html += '<div class="it"><div style="width:34px;text-align:center;font-size:20px">🏕️</div>' +
+      '<div class="sm"><div class="sn">冬季罩棚' + (protectOn('w') ? ' · 已装' : '') + '</div><div class="sd">' +
+      (protectOn('w') ? '冬天生长不再被拖慢，水分也不易干' : '冬天罩上，生长速度基本恢复正常') + '</div></div>' +
+      '<button class="buy" data-act="shopitem" data-k="winter"' +
+      ((protectOn('w') || S.coins < 400) ? ' disabled' : '') + '>400</button></div>';
+    html += '<div class="it"><div style="width:34px;text-align:center;font-size:20px">⛱️</div>' +
+      '<div class="sm"><div class="sn">夏季遮阳网' + (protectOn('s') ? ' · 已装' : '') + '</div><div class="sd">' +
+      (protectOn('s') ? '夏天水分掉得慢，少生病' : '夏天挡太阳，水分散得慢一半') + '</div></div>' +
+      '<button class="buy" data-act="shopitem" data-k="summer"' +
+      ((protectOn('s') || S.coins < 400) ? ' disabled' : '') + '>400</button></div>';
     html += '<div class="it"><div style="width:34px;text-align:center;font-size:20px">🎁</div>' +
       '<div class="sm"><div class="sn">神秘种子包</div><div class="sd">开出什么看运气，隐藏花 3%</div></div>' +
       '<button class="buy" data-act="shopitem" data-k="pack"' + (S.coins >= 300 ? '' : ' disabled') + '>300</button></div>';
@@ -1332,7 +1389,31 @@ svg.fl{display:block}
   function renderStore(){
     var box = document.getElementById('store');
     if (!box) return;
-    var html = '<div class="sec">花材</div>';
+    var html = '<div class="sec">育苗盘（花材 ×2 换一株壮苗）</div>';
+    var nn = nursery(), now0 = Date.now();
+    html += '<div class="grid" style="grid-template-columns:repeat(2,1fr);gap:8px">';
+    nn.forEach(function(n, i){
+      if (!n) {
+        html += '<div class="plot" style="min-height:0;padding:10px 8px;gap:4px;align-items:center;text-align:center">' +
+          '<div style="font-size:11px;color:#a9a294">空着</div>' +
+          '<button class="buy" data-act="cutting" data-i="' + i + '">扦插</button></div>';
+      } else {
+        var f = BYID[n.seed] || {name:'?', color:'#ccc', petals:5};
+        var left = Math.max(0, n.at + NURSE_MIN - now0);
+        html += '<div class="plot" style="min-height:0;padding:9px 8px;gap:3px;align-items:center;text-align:center">' +
+          svgFlower(f.color, f.petals, 26) +
+          '<div style="font-size:11px">' + f.name + '</div>' +
+          '<div style="font-size:10.5px;color:#8a8577">' +
+            (left > 0 ? ('还要 ' + fmtLeft(left / 1000)) : '可以移栽了') + '</div>' +
+          '<button class="buy' + (left > 0 ? '' : ' on') + '" data-act="repot" data-i="' + i + '"' +
+            (left > 0 ? ' disabled' : '') + '>收苗</button></div>';
+      }
+    });
+    html += '</div>';
+    var gc = S.gradeCount || {t:0, g:0, s:0};
+    html += '<div style="font-size:11px;color:#9a948a;margin:6px 2px 0">收过的品质：普通 ' + (gc.t || 0) + ' · 好 ' +
+      (gc.g || 0) + ' · 精 ' + (gc.s || 0) + '</div>';
+    var htmlOld = '<div class="sec">花材</div>';
     var ids = Object.keys(S.mat).filter(function(k){ return S.mat[k] > 0 && BYID[k]; });
     if (!ids.length) {
       html += '<div class="card" style="font-size:12px;color:#a9a294;line-height:1.7">还没有花材。收花、杂交失败都会攒下花材，做花束要用。</div>';
@@ -1428,6 +1509,11 @@ svg.fl{display:block}
     if (!S.day || typeof S.day !== 'object') S.day = {};
     if (S.day.d !== todayKey()) {
       S.day = {d: todayKey(), water:0, harvest:0, fert:0, got:{}};
+      if (S.fatigue) {
+        for (var fi = 0; fi < S.fatigue.length; fi++) {
+          if (!S.plots || !S.plots[fi]) S.fatigue[fi] = Math.max(0, (S.fatigue[fi] || 0) - 5);
+        }
+      }
     }
     if (!S.day.got) S.day.got = {};
     if (S.green && S.green.on && S.green.paidDay !== S.day.d) {
@@ -2199,6 +2285,10 @@ svg.fl{display:block}
       if (!p) continue;
       var c = calc(p, now);
       if (c.dead || c.ratio >= 1) continue;
+      if (!p.disease && Math.random() < 0.00035 * (protectOn('s') ? 0.5 : 1)) {
+        p.disease = now;
+        logAdd(BYID[p.seed].name + ' 叶子有点蔫，像是染了病');
+      }
       if (!p.pest && Math.random() < 0.0007 * (1 - Math.min(0.85, decoSum('pest')))) {
         p.pest = now;
         logAdd(BYID[p.seed].name + ' 上来了小虫');
@@ -2212,6 +2302,67 @@ svg.fl{display:block}
     }
     save();
   }
+  function trimPlot(i){
+    var p = S.plots[i]; if (!p) return;
+    var c = calc(p, Date.now());
+    if (c.dead || c.ratio >= 1) { toast('这株不用打顶了'); return; }
+    if (p.trim) { toast('已经打过顶了'); return; }
+    p.trim = 1;
+    save(); renderAll();
+    toast('打顶了：收成会多五成，但要多等一会儿');
+  }
+
+  function curePlot(i){
+    var p = S.plots[i]; if (!p || !p.disease) return;
+    if (S.coins < 60) { toast('花露不够'); return; }
+    S.coins -= 60; p.disease = 0;
+    save(); renderAll();
+    toast('洒了药，' + BYID[p.seed].name + ' 缓过来了');
+  }
+
+  function openCutting(slot){
+    var has = Object.keys(S.mat).filter(function(k){ return S.mat[k] >= 2 && BYID[k]; });
+    document.getElementById('shT').textContent = '扦插 · 挑一种花材';
+    document.getElementById('shH').textContent = '花材 ×2 育成一株壮苗（25 分钟）。壮苗种下去长得快一点、更容易出好花。';
+    if (!has.length) {
+      document.getElementById('shBody').innerHTML =
+        '<div class="card" style="font-size:12px;color:#a9a294;line-height:1.8">花材还不够，至少要有同一种 ×2。先收两朵同种的花吧。</div>';
+      document.getElementById('mask').classList.add('on');
+      return;
+    }
+    document.getElementById('shBody').innerHTML = has.map(function(k){
+      var f = BYID[k];
+      return '<div class="pick">' + svgFlower(f.color, f.petals, 30) +
+        '<div class="pm"><div class="pn">' + f.name + '</div><div class="pd">现有 ×' + S.mat[k] + '</div></div>' +
+        '<button class="buy" data-act="cutseed" data-seed="' + k + '" data-slot="' + slot + '">扦插</button></div>';
+    }).join('');
+    document.getElementById('mask').classList.add('on');
+  }
+
+  function doCutting(sid){
+    var slot = 0;
+    var bs = document.querySelectorAll('[data-act=cutseed].on, [data-act=cutseed]');
+    var nn = nursery();
+    for (var i = 0; i < nn.length; i++) if (!nn[i]) { slot = i; break; }
+    if (nn[slot]) { toast('育苗盘满了'); return; }
+    if ((S.mat[sid] || 0) < 2) { toast('花材不够'); return; }
+    S.mat[sid] -= 2; if (!S.mat[sid]) delete S.mat[sid];
+    nn[slot] = { seed: sid, at: Date.now() };
+    save(); closeSheet(); renderAll();
+    toast('插进育苗盘了，' + fmtLeft(NURSE_MIN / 1000) + '后来收苗');
+  }
+
+  function repot(idx){
+    var nn = nursery(), n = nn[Number(idx)];
+    if (!n) return;
+    if (Date.now() < n.at + NURSE_MIN) { toast('还没长好'); return; }
+    if (!S.strong) S.strong = {};
+    S.strong[n.seed] = (S.strong[n.seed] || 0) + 1;
+    nn[Number(idx)] = null;
+    save(); renderAll();
+    toast('收下一株「' + (BYID[n.seed] || {}).name + '」壮苗，种的时候会优先用它');
+  }
+
   function removePest(i){
     var p = S.plots[i]; if (!p || !p.pest) return;
     p.pest = 0;
@@ -2433,13 +2584,22 @@ svg.fl{display:block}
     var seed = BYID[sid]; if (!seed) return;
     if (seed.season && seed.season !== seasonOf()) { toast('这颗只在' + SEASON_NAME[seed.season] + '天能种'); return; }
     var lv = levelOf(S.exp);
-    if (S.bag[sid] > 0) { S.bag[sid]--; if (!S.bag[sid]) delete S.bag[sid]; }
+    var strong = (S.strong && S.strong[sid]) ? 1 : 0;
+    if (strong) { S.strong[sid]--; if (!S.strong[sid]) delete S.strong[sid]; }
+    else if (S.bag[sid] > 0) { S.bag[sid]--; if (!S.bag[sid]) delete S.bag[sid]; }
     else if (seed.price) {
       if (S.coins < seed.price) { toast('花露不够'); return; }
       if (lv < Math.max(1, Math.ceil(seed.price / 45))) { toast('等级不够'); return; }
       S.coins -= seed.price;
     } else { toast('这个种子只能靠杂交拿到'); return; }
-    S.plots[i] = {seed:sid, plantedAt:Date.now(), wateredAt:Date.now(), fert:0, hyb:0, soil:S.soil[i] || 0, round:1};
+    if (!S.fatigue) S.fatigue = [];
+    if (!S.lastSeed) S.lastSeed = {};
+    var fat = S.fatigue[i] || 0;
+    if (S.lastSeed[i] && S.lastSeed[i] === sid) fat = Math.min(100, fat + 15);
+    else fat = Math.max(0, fat - 8);
+    S.fatigue[i] = fat; S.lastSeed[i] = sid;
+    S.plots[i] = {seed:sid, plantedAt:Date.now(), wateredAt:Date.now(), fert:0, hyb:0,
+      soil:S.soil[i] || 0, round:1, light:lightOf(i), fat:fat, trim:0, disease:0, strong:strong};
     hybSel = []; save(); closeSheet(); renderAll();
     toast('种下了' + seed.name);
   }
@@ -2489,7 +2649,13 @@ svg.fl{display:block}
     if (!c.ripe) return 0;
 
     var rain = isRain(), night = isNight(), lv = levelOf(S.exp);
-    var gain = seed.gain * soilGain(p.soil) * seasonGain() * lvGainMul(lv) * (1 + (rain ? 0.2 : 0) + buffSum('gain') + decoSum('gain'));
+    var qs = 0.12 + 0.05 * (p.soil || 0) + Math.min(0.15, 0.012 * lv) + (p.trim ? 0.10 : 0) +
+             (p.strong ? 0.12 : 0) + (protectOn('w') || protectOn('s') ? 0.04 : 0) -
+             ((p.fat || 0) > 40 ? 0.05 : 0);
+    var gr = 0;
+    if (Math.random() < qs * 0.35) gr = 2; else if (Math.random() < qs) gr = 1;
+    var grade = GRADE[gr];
+    var gain = seed.gain * soilGain(p.soil) * seasonGain() * lvGainMul(lv) * grade.mul * (1 + (rain ? 0.2 : 0) + buffSum('gain') + decoSum('gain'));
     var exp = seed.exp, mut = null;
 
     if (!p.hyb) {
@@ -2509,12 +2675,28 @@ svg.fl{display:block}
     var d = S.dex[dexId] || (S.dex[dexId] = {n:0, first:Date.now()});
     d.n++;
     S.mat[dexId] = (S.mat[dexId] || 0) + 1;
+    if (gr === 2) S.mat[dexId] = S.mat[dexId] + 1;   /* 精品多给一支 */
+    if (!S.gradeCount) S.gradeCount = {t:0, g:0, s:0};
+    S.gradeCount[grade.id] = (S.gradeCount[grade.id] || 0) + 1;
+    if (S.fatigue) S.fatigue[i] = p.fat || 0;
 
     if (!silents) bump('harvest', 1);
     if (mut) {
       toast('★ 开出「' + BYID[mut].name + '」：' + sayOf(mut));
     } else if (!silents) {
-      toast('收下' + seed.name + '，+' + Math.round(gain) + ' 花露 · 花语：' + sayOf(seed.id));
+      toast('收下' + (gr ? grade.name + '的' : '') + seed.name + '，+' + Math.round(gain) + ' 花露 · 花语：' + sayOf(seed.id));
+    } else if (gr === 2 && !silents) {
+      toast('★ 收到一支精品' + seed.name);
+    }
+
+    /* 采种自留 */
+    if (!seed.kind || seed.kind === 'b' || seed.kind === 'x') {
+      if (Math.random() < 0.18) {
+        S.bag[seed.id] = (S.bag[seed.id] || 0) + 1;
+        if (!S.seedBook) S.seedBook = {};
+        S.seedBook[seed.id] = 1;
+        if (!silents) setTimeout(function(){ toast('留了一颗「' + seed.name + '」的种子'); }, 1400);
+      } else if (!S.seedBook) S.seedBook = {};
     }
 
     var today = todayKey();
@@ -2819,10 +3001,12 @@ svg.fl{display:block}
       if (!s.price && !bag) return;
       var needLv = Math.max(1, Math.ceil(s.price / 45));
       var offSeason = !!(s.season && s.season !== seasonOf());
-      var can = !offSeason && (bag > 0 || (lv >= needLv && S.coins >= s.price));
+      var st = (S.strong && S.strong[s.id]) || 0;
+      var can = !offSeason && (st > 0 || bag > 0 || (lv >= needLv && S.coins >= s.price));
       html += '<div class="pick">' + svgFlower(s.color, s.petals, 30) +
         '<div class="pm"><div class="pn">' + s.name + '</div><div class="pd">' +
-        Math.round(s.grow / 60) + ' 分钟 · 收 ' + s.gain + ' 花露' + (s.kind === 'x' ? ' · 杂交种' : '') +
+        Math.round(s.grow / 60) + ' 分钟 · 收 ' + s.gain + ' 花露' +
+        (st ? ' · 壮苗 ×' + st : '') + ' · ' + lightName(lightNeed(s)) + (s.kind === 'x' ? ' · 杂交种' : '') +
         (s.season ? (' · 只在' + SEASON_NAME[s.season] + '天种') : '') +
         (!offSeason && lv < needLv ? (' · 需 Lv ' + needLv) : '') + '</div></div>' +
         '<button data-act="plant" data-sid="' + s.id + '" data-i="' + idx + '"' + (can ? '' : ' disabled') + '>' +
@@ -2847,6 +3031,11 @@ svg.fl{display:block}
       if (act === 'water') { water(i); return; }
       if (act === 'fert') { fert(i); return; }
       if (act === 'pest') { removePest(i); return; }
+      if (act === 'trim') { trimPlot(i); return; }
+      if (act === 'cure') { curePlot(i); return; }
+      if (act === 'cutting') { openCutting(i); return; }
+      if (act === 'cutseed') { doCutting(b.getAttribute('data-seed')); return; }
+      if (act === 'repot') { repot(b.getAttribute('data-i')); return; }
       if (act === 'harvest') { harvest(i); renderAll(); return; }
       if (act === 'hyb') { doHybrid(i); return; }
       if (act === 'clear') { clearPlot(i); return; }
@@ -2892,6 +3081,14 @@ svg.fl{display:block}
           if (S.coins < 300) { toast('花露不够'); return; }
           S.coins -= 300;
           openPack();
+        } else if (kk === 'winter' || kk === 'summer') {
+          if (!S.protect) S.protect = {};
+          if (S.protect[kk === 'winter' ? 'w' : 's']) { toast('已经装上了'); return; }
+          if (S.coins < 400) { toast('花露不够'); return; }
+          S.coins -= 400;
+          S.protect[kk === 'winter' ? 'w' : 's'] = 1;
+          save(); renderAll();
+          toast(kk === 'winter' ? '罩棚搭好了 · 冬天也能正常长' : '遮阳网铺好了 · 夏天水分散得慢');
         }
         return;
       }
