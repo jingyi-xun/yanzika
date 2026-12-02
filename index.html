@@ -3,7 +3,7 @@
 
 
 <html lang="zh-CN">
-<!-- jy-build v33.3.4 jy -->
+<!-- jy-build v33.3.4b jy -->
 
 
 
@@ -14817,6 +14817,8 @@ ls.setItem('ordinal-upd-read','2026-11-30'); /* 必读公告已读，不拦着�
 <script defer src="jy-restore.js?v=3"></script>
 <script defer src="jy-garden.js?v=1"></script>
 <script defer src="jy-open.js?v=2"></script>
+<script>/* 每次打开顺手问一次 SW 有没有新版，换版不用等一天 */
+try{if('serviceWorker' in navigator){navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();});}}catch(e){}</script>
 
 </body>
 
