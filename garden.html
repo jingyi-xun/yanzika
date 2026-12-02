@@ -305,6 +305,16 @@ svg.fl{display:block}
     {id:'x_jinsu', name:'金粟',     grow:2600, gain:790, exp:108, color:'#f0d48f', petals:8, kind:'x'},
     {id:'x_dieqi', name:'蝶栖',     grow:3300, gain:980, exp:132, color:'#e09ec0', petals:6, kind:'x'},
 
+    /* 季节限定：只在某一个季节能种 */
+    {id:'q_yingchun',name:'迎春花', price:200, grow:1500, gain:330, exp:44, color:'#f2d34e', petals:6,  kind:'q', season:'spring'},
+    {id:'q_xing',   name:'杏花',   price:240, grow:1680, gain:380, exp:50, color:'#f7c9d2', petals:5,  kind:'q', season:'spring'},
+    {id:'q_shiliu', name:'石榴花', price:260, grow:1800, gain:420, exp:54, color:'#e05c4a', petals:6,  kind:'q', season:'summer'},
+    {id:'q_muxiang',name:'木香花', price:300, grow:1980, gain:470, exp:60, color:'#f6eec8', petals:8,  kind:'q', season:'summer'},
+    {id:'q_juhua',  name:'菊花',   price:320, grow:2100, gain:520, exp:66, color:'#e8b84b', petals:13, kind:'q', season:'autumn'},
+    {id:'q_qiuhaitang',name:'秋海棠',price:380,grow:2340, gain:580, exp:72, color:'#e88fa0', petals:6,  kind:'q', season:'autumn'},
+    {id:'q_mei',    name:'梅花',   price:420, grow:2520, gain:620, exp:78, color:'#e8a4b8', petals:5,  kind:'q', season:'winter'},
+    {id:'q_shuixian',name:'水仙',  price:500, grow:2760, gain:700, exp:88, color:'#f6f4e2', petals:6,  kind:'q', season:'winter'},
+
     /* 隐藏：靠条件触发，不属于杂交 */
     {id:'h_yue',  name:'月见草', grow:3000, gain:1600, exp:200, color:'#dcd4f0', petals:6, kind:'s'},
     {id:'h_yu',   name:'雨铃',   grow:1800, gain:520,  exp:70,  color:'#a9cfe0', petals:5, kind:'s'},
@@ -335,7 +345,11 @@ svg.fl{display:block}
     jasmine:'夏天的晚上都给你', yueji:'每个月都开，不太专一',
     wisteria:'我慢慢绕上去', campanula:'风一过我就响',
     osmanthus:'秋天的味道', phalaen:'停在花上不想走',
-    h_xing:'有月亮的时候才认得出来', h_yun:'天上落下来的那一块'
+    h_xing:'有月亮的时候才认得出来', h_yun:'天上落下来的那一块',
+    q_yingchun:'一年里最先开口的那个', q_xing:'开得快，落得也快',
+    q_shiliu:'夏天要红一点', q_muxiang:'香得不动声色',
+    q_juhua:'开在凉下来的日子里', q_qiuhaitang:'一入秋就软了',
+    q_mei:'最冷的时候才敢开', q_shuixian:'守着水，也守着年'
   };
   var SAY_X = ['两朵花的中间态', '大概是它们俩商量好的', '不伦不类，也挺好看', '只在你这块地里开', '配出来的，还没名字'];
   function sayOf(id){
@@ -465,6 +479,29 @@ svg.fl{display:block}
     return w === 'rain' ? '今日 雨 · 自动浇水' : (w === 'hot' ? '今日 炎热 · 干得快' : '今日 晴');
   }
   var SOIL_NAME = ['普通土', '沃土', '金土'];
+  var SEASON_NAME = {spring: '春', summer: '夏', autumn: '秋', winter: '冬'};
+  function seasonOf(){
+    var m = new Date().getMonth() + 1;
+    if (m >= 3 && m <= 5) return 'spring';
+    if (m >= 6 && m <= 8) return 'summer';
+    if (m >= 9 && m <= 11) return 'autumn';
+    return 'winter';
+  }
+  function seasonGrow(){
+    var x = seasonOf();
+    return x === 'spring' ? 1.08 : (x === 'summer' ? 1.12 : (x === 'autumn' ? 1 : 0.78));
+  }
+  function seasonGain(){
+    var x = seasonOf();
+    return x === 'summer' ? 1.05 : (x === 'autumn' ? 1.18 : (x === 'winter' ? 0.95 : 1));
+  }
+  function seasonWater(){
+    var x = seasonOf();
+    return x === 'summer' ? 0.85 : (x === 'winter' ? 1.15 : 1);
+  }
+  function seasonWilt(){
+    return seasonOf() === 'winter' ? 0.7 : 1;
+  }
   function soilSpeed(v){ return [1, 1.18, 1.35][v || 0] || 1; }
   function soilGain(v){ return [1, 1.10, 1.25][v || 0] || 1; }
   function stageName(r){
@@ -704,14 +741,14 @@ svg.fl{display:block}
     var upTo = Math.min(now, limit);
     var grown = Math.max(0, upTo - p.plantedAt);
     var sec = seed ? seed.grow : 600;
-    var mul = speedMul() * soilSpeed(p.soil);
+    var mul = speedMul() * soilSpeed(p.soil) * seasonGrow();
     if (weatherKind() === 'rain') mul *= 1.1;
     if (p.pest) mul *= 0.55;
     if (p.beeUntil && now < p.beeUntil) mul *= 1.3;
     var ratio = Math.max(0, Math.min(1, grown / (sec * 1000 / mul)));
-    var wd = WATER_DECAY * (weatherKind() === 'hot' ? 0.62 : 1);
+    var wd = WATER_DECAY * (weatherKind() === 'hot' ? 0.62 : 1) / seasonWater();
     var water = (weatherKind() === 'rain') ? 100 : Math.max(0, Math.min(100, 100 - (now - p.wateredAt) / wd));
-    var dead = now > limit + WILT_AFTER;
+    var dead = now > limit + WILT_AFTER * seasonWilt();
     var left = Math.max(0, Math.round((sec * 1000 / mul - grown) / 1000));
     return {ratio:ratio, water:water, dead:dead, ripe:ratio >= 1 && !dead, left:left};
   }
@@ -764,7 +801,7 @@ svg.fl{display:block}
     document.getElementById('sLvl').textContent = 'Lv ' + lv;
     document.getElementById('sLvlBar').style.width = (progOf(lv, S.exp) * 100).toFixed(1) + '%';
     document.getElementById('sStreak').textContent = S.streak + ' 天';
-    document.getElementById('wea').textContent = weatherName() + (isNight() ? ' · 夜' : '');
+    document.getElementById('wea').textContent = SEASON_NAME[seasonOf()] + ' · ' + weatherName() + (isNight() ? ' · 夜' : '');
     document.body.classList.toggle('night', isNight());
 
     var bs = activeBuffs().map(function(b){
@@ -896,6 +933,11 @@ svg.fl{display:block}
     lines.push('· 任何一次收获，极小概率开出「无名花」' + (S.dex['h_wu'] ? ' ✓' : ''));
     lines.push('· 夜里收「勿忘我」→ 星见花' + (S.dex['h_xing'] ? ' ✓' : ''));
     lines.push('· 大热天收「蒲公英」→ 云絮花' + (S.dex['h_yun'] ? ' ✓' : ''));
+    lines.push('<b style="color:#7b7468;display:inline-block;margin-top:8px">季节限定</b>');
+    lines.push('· 迎春花 / 杏花 —— 只有春天商店有');
+    lines.push('· 石榴花 / 木香花 —— 只有夏天商店有');
+    lines.push('· 菊花 / 秋海棠 —— 只有秋天商店有');
+    lines.push('· 梅花 / 水仙 —— 只有冬天商店有');
     document.getElementById('hidList').innerHTML = lines.join('<br>');
     var sbook = F.map(function(f){
       var has = !!S.dex[f.id];
@@ -909,10 +951,17 @@ svg.fl{display:block}
 
   function renderShop(){
     var box = document.getElementById('shop'), lv = levelOf(S.exp);
-    var html = '<div class="sec">种子</div>';
+    var html = '<div class="sec">种子（现在是' + SEASON_NAME[seasonOf()] + '天）</div>';
     F.forEach(function(s){
       if (s.kind === 'x' || s.kind === 's') return;
       var needLv = Math.max(1, Math.ceil(s.price / 45));
+      var offSeason = !!(s.season && s.season !== seasonOf());
+      if (offSeason) {
+        html += '<div class="it" style="opacity:.55">' + svgFlower('#dedad0', s.petals, 34) +
+          '<div class="sm"><div class="sn">' + s.name + '</div><div class="sd">只在' + SEASON_NAME[s.season] + '天有</div></div>' +
+          '<button class="buy" disabled>停售</button></div>';
+        return;
+      }
       var can = lv >= needLv && S.coins >= s.price;
       html += '<div class="it">' + svgFlower(s.color, s.petals, 34) +
         '<div class="sm"><div class="sn">' + s.name + '</div><div class="sd">' +
@@ -946,7 +995,8 @@ svg.fl{display:block}
   var COLLECT = [
     {id:'base', name:'基础花册',  kinds:[''],   reward:600,  hint:'商店能买到的那些'},
     {id:'hyb',  name:'杂交花册',  kinds:['x'],  reward:900,  hint:'两株配出来的新花'},
-    {id:'hid',  name:'隐藏花册',  kinds:['s'],  reward:1500, hint:'夜里、雨天、连收才冒出来的'}
+    {id:'hid',  name:'隐藏花册',  kinds:['s'],  reward:1500, hint:'夜里、雨天、连收才冒出来的'},
+    {id:'sea',  name:'季节花册',  kinds:['q'],  reward:1200, hint:'每个季节各有两种，只能在那个季节种'}
   ];
   function colList(kinds){
     return F.filter(function(f){ return kinds.indexOf(f.kind || '') >= 0; });
@@ -1898,6 +1948,7 @@ svg.fl{display:block}
   /* ---------- 操作 ---------- */
   function plant(i, sid){
     var seed = BYID[sid]; if (!seed) return;
+    if (seed.season && seed.season !== seasonOf()) { toast('这颗只在' + SEASON_NAME[seed.season] + '天能种'); return; }
     var lv = levelOf(S.exp);
     if (S.bag[sid] > 0) { S.bag[sid]--; if (!S.bag[sid]) delete S.bag[sid]; }
     else if (seed.price) {
@@ -1955,7 +2006,7 @@ svg.fl{display:block}
     if (!c.ripe) return 0;
 
     var rain = isRain(), night = isNight(), lv = levelOf(S.exp);
-    var gain = seed.gain * soilGain(p.soil) * (1 + (rain ? 0.2 : 0) + buffSum('gain') + decoSum('gain'));
+    var gain = seed.gain * soilGain(p.soil) * seasonGain() * (1 + (rain ? 0.2 : 0) + buffSum('gain') + decoSum('gain'));
     var exp = seed.exp, mut = null;
 
     if (!p.hyb) {
@@ -2229,11 +2280,13 @@ svg.fl{display:block}
       var bag = S.bag[s.id] || 0;
       if (!s.price && !bag) return;
       var needLv = Math.max(1, Math.ceil(s.price / 45));
-      var can = bag > 0 || (lv >= needLv && S.coins >= s.price);
+      var offSeason = !!(s.season && s.season !== seasonOf());
+      var can = !offSeason && (bag > 0 || (lv >= needLv && S.coins >= s.price));
       html += '<div class="pick">' + svgFlower(s.color, s.petals, 30) +
         '<div class="pm"><div class="pn">' + s.name + '</div><div class="pd">' +
         Math.round(s.grow / 60) + ' 分钟 · 收 ' + s.gain + ' 花露' + (s.kind === 'x' ? ' · 杂交种' : '') +
-        (lv < needLv ? (' · 需 Lv ' + needLv) : '') + '</div></div>' +
+        (s.season ? (' · 只在' + SEASON_NAME[s.season] + '天种') : '') +
+        (!offSeason && lv < needLv ? (' · 需 Lv ' + needLv) : '') + '</div></div>' +
         '<button data-act="plant" data-sid="' + s.id + '" data-i="' + idx + '"' + (can ? '' : ' disabled') + '>' +
         (bag > 0 ? '种（存 ' + bag + '）' : s.price + ' 花露') + '</button></div>';
     });
