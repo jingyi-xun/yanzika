@@ -122,6 +122,8 @@ body.night #achs>div{background:#2a2f37!important}
 body.night #achs>div>div{border-color:#333941!important}
 body.night #sayBook>div{border-color:#333941!important}
 body.night #store .plot{background:#2a2f37;box-shadow:none}
+body.night #visitLog{background:#2a2f37}
+body.night #visitLog>div{border-color:#333941!important}
 body.night #store .card{background:#2a2f37}
 .cell .dot{width:9px;height:9px;border-radius:50%;margin:0 auto}
 svg.fl{display:block}
@@ -183,6 +185,8 @@ svg.fl{display:block}
     </div>
     <div class="sec">今日之花</div>
     <div class="card" id="calToday"></div>
+    <div class="sec">TA 来访记录 <span style="font-size:11px;color:#a9a294" id="visitSum"></span></div>
+    <div class="card" id="visitLog" style="font-size:12px;line-height:1.75;padding:6px 12px"></div>
     <div class="sec">说明</div>
     <div style="font-size:11.5px;color:#9a948a;line-height:1.85">
       · 每格下面那颗小圆点，就是那天开的花。<br>
@@ -683,6 +687,7 @@ svg.fl{display:block}
     if (!s.checkin || typeof s.checkin !== 'object') s.checkin = {last:'', streak:0};
     if (typeof s.welcome !== 'number') s.welcome = 0;
     if (typeof s.dewAt !== 'number') s.dewAt = 0;
+    if (!Array.isArray(s.visits)) s.visits = [];
     if (typeof s.freeFert !== 'string') s.freeFert = '';
     s.plots.forEach(function(p){ if (p && typeof p.soil !== 'number') p.soil = 0; });
     if (typeof s.bouqMade !== 'number') s.bouqMade = 0;
@@ -1692,9 +1697,53 @@ svg.fl{display:block}
     save(); renderAll();
     toast('摘到' + b.name + ' · 花语：' + sayOf(b.id));
   }
+  function visitLabel(v){
+    return v.mode === 'call' ? '你喊来的' : (v.mode === 'auto' ? '自己来的' : '来过');
+  }
+  function renderVisitLog(){
+    var box = document.getElementById('visitLog'), sumEl = document.getElementById('visitSum');
+    if (!box) return;
+    var vs = (S.visits || []).slice().reverse();
+    var now = new Date(), ym = now.getFullYear() + '-' + (now.getMonth() + 1);
+    var counts = {}, days = {}, total = 0;
+    vs.forEach(function(v){
+      var d = new Date(v.t);
+      if ((d.getFullYear() + '-' + (d.getMonth() + 1)) !== ym) return;
+      total++;
+      counts[v.who] = (counts[v.who] || 0) + 1;
+      days[todayKey(d)] = 1;
+    });
+    if (sumEl) {
+      var cnm = Object.keys(counts).map(function(k){ return k + ' ' + counts[k] + ' 次'; }).join(' · ');
+      sumEl.textContent = total ? ('本月 ' + Object.keys(days).length + ' 天 · ' + cnm) : '本月还没人来过';
+    }
+    if (!vs.length) {
+      box.innerHTML = '<div style="font-size:12px;color:#a9a294;padding:4px 0">还没有记录。他们会自己来，也可以喊他们来。</div>';
+      return;
+    }
+    var html = '', lastDay = '';
+    vs.slice(0, 40).forEach(function(v){
+      var d = new Date(v.t), day = todayKey(d);
+      var hh = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      var head = (day !== lastDay)
+        ? ('<div style="margin:10px 2px 3px;font-size:11.5px;color:#8b857a">' + (d.getMonth() + 1) + '月' + d.getDate() +
+           '日 · 周' + '日一二三四五六'[d.getDay()] + '</div>')
+        : '';
+      lastDay = day;
+      var acts = (v.acts && v.acts.length) ? v.acts.join(' · ') : '看了看花';
+      html += head + '<div style="display:flex;gap:8px;padding:5px 0;border-top:1px solid #f2efe8">' +
+        '<div style="width:42px;flex:0 0 42px;color:#a9a294">' + hh + '</div>' +
+        '<div style="flex:1"><span style="color:' + hueOf(v.who) + ';font-weight:600">' + escA(v.who) + '</span> ' +
+        '<span style="color:#9a948a;font-size:11.5px">' + visitLabel(v) + '</span><br>' +
+        '<span style="color:#7d766a">' + escA(acts) + '</span></div></div>';
+    });
+    box.innerHTML = html;
+  }
+
   function renderCal(){
     var grid = document.getElementById('calGrid'), head = document.getElementById('calHead');
     if (!grid) return;
+    renderVisitLog();
     head.innerHTML = ['日','一','二','三','四','五','六'].map(function(w){
       return '<div>' + w + '</div>'; }).join('');
     var now = new Date(), y = now.getFullYear(), m = now.getMonth();
@@ -1798,9 +1847,10 @@ svg.fl{display:block}
     '新开的那块地，土我翻过了。',
     '帮你挑了一株施了点肥，别太心疼花露。'
   ];
-  function taVisit(now, who, stamp){
+  function taVisit(now, who, stamp, mode){
     who = who || pickMate();
     stamp = stamp || now;
+    mode = mode || 'auto';
     var n = 0, pestDone = 0, fertDone = 0;
     var r0 = roomOf(who);
     for (var i = 0; i < S.land; i++) {
@@ -1903,6 +1953,16 @@ svg.fl{display:block}
     if (n) bits.push('浇了 ' + n + ' 株');
     if (pestDone) bits.push('赶走 ' + pestDone + ' 处小虫');
     if (fertDone) bits.push('施了一株肥');
+    if (!Array.isArray(S.visits)) S.visits = [];
+    var acts = [];
+    if (n) acts.push('浇了 ' + n + ' 株');
+    if (pestDone) acts.push('赶走 ' + pestDone + ' 处小虫');
+    if (fertDone) acts.push('施了肥');
+    if (picked) acts.push('收了 ' + picked + ' 朵花');
+    if (gift) acts.push('留下 1 颗' + gift + '种子');
+    if (r.pendingPicked) acts.push('读了桌上的便签');
+    S.visits.push({t: stamp || now, who: who, acts: acts, mode: mode});
+    if (S.visits.length > 90) S.visits.shift();
     logAdd(who + ' 来过：' + (bits.length ? bits.join('、') : '看了看花'), stamp);
   }
   function visitGap(){
@@ -1917,7 +1977,7 @@ svg.fl{display:block}
     }
     if (now < S.helperAt) return 0;
     var who = pickMate();
-    taVisit(now, who, S.helperAt);
+    taVisit(now, who, S.helperAt, 'auto');
     logAdd(who + ' 自己来了（没提前说）');
     S.helperAt = now + visitGap();
     save(); return 1;
@@ -2136,7 +2196,7 @@ svg.fl{display:block}
       return;
     }
     lastCall = now;
-    taVisit(now, who, now);
+    taVisit(now, who, now, 'call');
     var r = roomOf(who);
     r.log.unshift({t: now, s: '你喊了他，他就来了'});
     logAdd('你喊了 ' + who + ' 来一趟');
