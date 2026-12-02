@@ -572,6 +572,14 @@ svg.fl{display:block}
     for (var i = 0; i < mp.length; i++) if (mp[i] && mp[i].n === name) return mp[i].id || '';
     return '';
   }
+  function flowerNote(who, text){
+    var cid = taIdOf(who);
+    if (!cid) { toast('要先在主页和 ' + who + ' 聊过一句，花才递得过去'); return false; }
+    try {
+      localStorage.setItem('jy-flower-note', JSON.stringify({ id: String(cid), name: who, text: text, at: Date.now() }));
+    } catch (e) { return false; }
+    return true;
+  }
   function goChat(who){
     var id = taIdOf(who);
     try { localStorage.setItem('jy-open-chat', JSON.stringify({ id: id, name: who })); } catch (e) {}
@@ -1622,7 +1630,9 @@ svg.fl{display:block}
     rr.log.unshift({t: Date.now(), s: '把「' + t.name + '」交还给了他'});
     logAdd('你把「' + t.name + '」送回了' + t.who + '的房间');
     save(); renderAll();
-    toast('「' + t.name + '」送回' + t.who + '的房间了');
+    if (flowerNote(t.who, '（你包的「' + t.name + '」，我放在了桌上，很香）')) {
+      toast('「' + t.name + '」已经回到他手边 · 去聊天他就会回你');
+    } else { toast('「' + t.name + '」送回' + t.who + '的房间了'); }
   }
   function takeFlower(id, who, idx){
     var r = roomOf(who);
@@ -2253,7 +2263,9 @@ svg.fl{display:block}
     noteAdd(who, say);
     logAdd('你把「' + b.name + '」送给了' + who);
     save(); closeSheet(); renderAll();
-    toast('把「' + b.name + '」给了' + who);
+    if (flowerNote(who, '（我把一束「' + b.name + '」放在你桌上了，风大的时候记得挪一挪）')) {
+      toast('「' + b.name + '」递到' + who + '手上 · 去聊天他就会回你');
+    } else { toast('把「' + b.name + '」给了' + who); }
   }
 
   function makeBouquet(id){
