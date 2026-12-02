@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>换新版 · 清理旧缓存</title>
+<style>
+ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f6f3ec;color:#3c3a35;font:15px/1.8 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+ .box{max-width:420px;padding:28px 24px;text-align:center}
+ h1{font-size:20px;margin:0 0 12px}
+ p{color:#6a675f;margin:0 0 18px}
+ #go{display:none;margin:0 auto;padding:12px 26px;border:0;border-radius:999px;background:#4a6b4f;color:#fff;font-size:15px}
+ .tip{font-size:12px;color:#9a968c;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>正在换成新版…</h1>
+  <p id="msg">清掉旧缓存后会自动打开言字卡，你的聊天记录和花园存档都不会动。</p>
+  <button id="go">手动打开</button>
+  <div class="tip">只清网页缓存，不清你的存档。</div>
+</div>
+<script>
+(function(){
+  var msg = document.getElementById('msg');
+  var go = document.getElementById('go');
+  var target = 'index.html?fresh=' + Date.now();
+  go.onclick = function(){ location.replace(target); };
+  function done(text){
+    msg.textContent = text || '好了，正在打开…';
+    go.style.display = 'inline-block';
+    setTimeout(function(){ location.replace(target); }, 900);
+  }
+  var step = [];
+  try {
+    if ('serviceWorker' in navigator) {
+      step.push(navigator.serviceWorker.getRegistrations().then(function(rs){
+        return Promise.all(rs.map(function(r){ return r.unregister().catch(function(){}); }));
+      }).catch(function(){}));
+    }
+    if (window.caches && caches.keys) {
+      step.push(caches.keys().then(function(ks){
+        return Promise.all(ks.map(function(k){ return caches.delete(k).catch(function(){}); }));
+      }).catch(function(){}));
+    }
+  } catch (e) {}
+  Promise.all(step).then(function(){ done('旧缓存已清掉，正在打开新版…'); })
+    .catch(function(){ done('清了大部分，正在打开…'); });
+  setTimeout(function(){ if (go.style.display !== 'inline-block') done('有点慢，点下面手动打开'); }, 5000);
+})();
+</script>
+</body>
+</html>
