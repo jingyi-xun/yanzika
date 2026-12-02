@@ -2999,7 +2999,7 @@ svg.fl{display:block}
 
   function openPick(idx){
     var lv = levelOf(S.exp);
-    document.getElementById('shT').textContent = '第 ' + (idx + 1) + ' 块 · 种什么';
+    document.getElementById('shT').textContent = '第 ' + (idx + 1) + ' 块 · ' + lightName(lightOf(idx)) + '地 · 种什么';
     document.getElementById('shH').textContent = '成熟时间按真实时间走，关掉页面也会长；缺水会停住。杂交拿到的种子也在列表里。';
     var html = '';
     F.forEach(function(s){
@@ -3012,7 +3012,11 @@ svg.fl{display:block}
       html += '<div class="pick">' + svgFlower(s.color, s.petals, 30) +
         '<div class="pm"><div class="pn">' + s.name + '</div><div class="pd">' +
         Math.round(s.grow / 60) + ' 分钟 · 收 ' + s.gain + ' 花露' +
-        (st ? ' · 壮苗 ×' + st : '') + ' · ' + lightName(lightNeed(s)) + (s.kind === 'x' ? ' · 杂交种' : '') +
+        (st ? ' · 壮苗 ×' + st : '') + ' · ' + lightName(lightNeed(s)) +
+        (lightNeed(s) === 'any' || lightOf(idx) === 'any' ? '<span style="color:#8a8578"> · 这块地不挑</span>' :
+          (lightNeed(s) === lightOf(idx) ? '<span style="color:#5f8a5a"> · 光照合适 +12%</span>' :
+            '<span style="color:#b07a5a"> · 光照不合适 慢18%</span>')) +
+        (s.kind === 'x' ? ' · 杂交种' : '') +
         (s.season ? (' · 只在' + SEASON_NAME[s.season] + '天种') : '') +
         (!offSeason && lv < needLv ? (' · 需 Lv ' + needLv) : '') + '</div></div>' +
         '<button data-act="plant" data-sid="' + s.id + '" data-i="' + idx + '"' + (can ? '' : ' disabled') + '>' +
