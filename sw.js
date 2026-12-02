@@ -1,4 +1,4 @@
-﻿// jy-build v33.3.4 缓存换新版（PWA）
+﻿// jy-build v33.3.4b 缓存换新版（PWA）
 // #545（换版后首访「加载不全」）：缓存账本一律**不带版号**。
 //   旧代三个名字是 ordinal-v<ver>-static∶-data，每次 bump 就是两个新账本，activate 再把旧的两本全删掉
 //   ＝**每换一次版本，缓存里那 3MB 代码件必然清零**；而入口引的两件又是内容寻址的新名字（也必然 miss）。
@@ -151,6 +151,12 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     await migrateIntoNewBooks();
+    // jy：新版 SW 激活时清空导航账本，避免旧 index 一直被送回（"怎么还是旧版"的根因）
+    try {
+      const nav = await caches.open(NAV_CACHE);
+      const nks = await nav.keys();
+      await Promise.all(nks.map((k) => nav.delete(k)));
+    } catch (e) {}
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => /^ordinal-v\d+-/.test(k)).map((k) => caches.delete(k)));
     await sweepCode();
