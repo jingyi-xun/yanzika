@@ -234,7 +234,7 @@ svg.fl{display:block}
 
   var KEY = 'jy-garden-v2';
   var OLDKEY = 'jy-garden-v1';
-  var MAX_PLOTS = 16;
+  var MAX_PLOTS = 24;
   var WATER_DECAY = 10 * 60 * 1000;
   var WILT_AFTER = 12 * 60 * 60 * 1000;
   var FERT_COST = 30, FERT_RATE = 0.45;
@@ -488,14 +488,21 @@ svg.fl{display:block}
   function isNight(){ var h = new Date().getHours(); return h >= 20 || h < 6; }
   function weatherKind(){
     var d = new Date();
-    var k = (d.getFullYear() * 372 + (d.getMonth() + 1) * 31 + d.getDate()) % 10;
+    var n = d.getFullYear() * 372 + (d.getMonth() + 1) * 31 + d.getDate();
+    var h = (n * 17 + 13) % 100;
+    if (h < 4) return 'storm';
+    if (h < 10) return 'frost';
+    var k = n % 10;
     if (k < 2) return 'rain';
     if (k < 4) return 'hot';
     return 'sun';
   }
+  function autoWaterOn(){ return !!(S && S.autoWater && S.autoWater > Date.now()); }
   function isRain(){ return weatherKind() === 'rain'; }
   function weatherName(){
     var w = weatherKind();
+    if (w === 'storm') return '今日 台风 · 长得慢但水满';
+    if (w === 'frost') return '今日 霜冻 · 干得慢冻得紧';
     return w === 'rain' ? '今日 雨 · 自动浇水' : (w === 'hot' ? '今日 炎热 · 干得快' : '今日 晴');
   }
   var SOIL_NAME = ['普通土', '沃土', '金土'];
@@ -534,6 +541,16 @@ svg.fl{display:block}
     if (r >= 0.25) return '长叶';
     return '发芽';
   }
+  function fmtDur(sec){
+    sec = Math.max(0, Math.round(sec));
+    if (sec < 60) return '不到 1 分钟';
+    if (sec < 3600) return Math.round(sec / 60) + ' 分钟';
+    if (sec < 86400) {
+      var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+      return h + ' 小时' + (m ? ' ' + m + ' 分' : '');
+    }
+    return Math.floor(sec / 86400) + ' 天 ' + Math.floor((sec % 86400) / 3600) + ' 小时';
+  }
   function fmtLeft(sec){
     if (sec <= 0) return '马上就好';
     if (sec < 60) return '不到 1 分钟';
@@ -544,8 +561,8 @@ svg.fl{display:block}
   function need(n){ return 30 * (n - 1) * (n - 1); }
   function levelOf(exp){ var n = 1; while (n < 40 && exp >= need(n + 1)) n++; return n; }
   function progOf(lv, exp){ var a = need(lv), b = need(lv + 1); return Math.max(0, Math.min(1, (exp - a) / (b - a))); }
-  function plotCost(i){ return 120 * (i - 3); }
-  function plotLevel(i){ return Math.ceil(i / 2); }
+  function plotCost(i){ return i < 16 ? 120 * (i - 3) : 500 + 300 * (i - 16); }
+  function plotLevel(i){ return i < 16 ? Math.ceil(i / 2) : 10; }
 
   /* ---------- 帮忙的人：从站点本地数据里读出所有联系人 ---------- */
   function namesFromTree(t){
@@ -722,6 +739,8 @@ svg.fl{display:block}
     if (typeof s.lastSeen !== 'number') s.lastSeen = 0;
     if (typeof s.lastVisitor !== 'number') s.lastVisitor = 0;
     if (typeof s.savedAt !== 'number') s.savedAt = 0;
+    if (typeof s.autoWater !== 'number') s.autoWater = 0;
+    if (typeof s.packs !== 'number') s.packs = 0;
     if (typeof s.freeFert !== 'string') s.freeFert = '';
     s.plots.forEach(function(p){ if (p && typeof p.soil !== 'number') p.soil = 0; });
     if (typeof s.bouqMade !== 'number') s.bouqMade = 0;
@@ -792,7 +811,7 @@ svg.fl{display:block}
   function calc(p, now){
     var seed = BYID[p.seed];
     var limit = p.wateredAt + waterLife();
-    if (weatherKind() === 'rain') limit = now + 1e9;
+    if (weatherKind() === 'rain' || weatherKind() === 'storm' || autoWaterOn()) limit = now + 1e9;
     var upTo = Math.min(now, limit);
     var grown = Math.max(0, upTo - p.plantedAt);
     var sec = seed ? seed.grow : 600;
@@ -801,12 +820,14 @@ svg.fl{display:block}
     var mul = speedMul() * soilSpeed(p.soil) * sg;
     if (greenActive()) mul *= 1.25;
     if (weatherKind() === 'rain') mul *= 1.1;
+    if (weatherKind() === 'storm') mul *= 0.7;
+    if (weatherKind() === 'frost') mul *= 0.85;
     if (p.pest) mul *= 0.55;
     if (p.beeUntil && now < p.beeUntil) mul *= 1.3;
     var full = sec * 1000 * GROW_SLOW / mul;
     var ratio = Math.max(0, Math.min(1, grown / full));
-    var wd = WATER_DECAY * (weatherKind() === 'hot' ? 0.62 : 1) / seasonWater();
-    var water = (weatherKind() === 'rain') ? 100 : Math.max(0, Math.min(100, 100 - (now - p.wateredAt) / wd));
+    var wd = WATER_DECAY * (weatherKind() === 'hot' ? 0.62 : (weatherKind() === 'frost' ? 0.8 : 1)) / seasonWater();
+    var water = (weatherKind() === 'rain' || weatherKind() === 'storm' || autoWaterOn()) ? 100 : Math.max(0, Math.min(100, 100 - (now - p.wateredAt) / wd));
     var dead = now > limit + WILT_AFTER * seasonWilt();
     var left = Math.max(0, Math.round((full - grown) / 1000));
     return {ratio:ratio, water:water, dead:dead, ripe:ratio >= 1 && !dead, left:left};
@@ -880,9 +901,10 @@ svg.fl{display:block}
     var box = document.getElementById('plots'), now = Date.now(), lv = levelOf(S.exp);
     var html = '';
     for (var i = 0; i < MAX_PLOTS; i++) {
+      if (i === 16) html += '<div class="sec" style="grid-column:1/-1;margin:2px 2px -4px">后院（Lv 10 解锁，再 8 块地）</div>';
       if (i >= S.land) {
         var cost = plotCost(i), req = plotLevel(i), can = lv >= req && S.coins >= cost;
-        html += '<div class="plot ground"><div>未开垦</div>' +
+        html += '<div class="plot ground"><div>' + (i >= 16 ? '后院空地' : '未开垦') + '</div>' +
           '<div style="font-size:11px">第 ' + (i + 1) + ' 块 · 需 Lv ' + req + '</div>' +
           '<button class="buy" data-act="land" data-i="' + i + '"' + (can ? '' : ' disabled') +
           ' style="margin-top:6px">开垦 ' + cost + ' 花露</button></div>';
@@ -1042,6 +1064,167 @@ svg.fl{display:block}
     if (sb) sb.innerHTML = sbook;
   }
 
+  var _cardWho = '', _cardId = '';
+  function cardPalette(){
+    return { bg1: '#fbf7ee', bg2: '#efe7d6', ink: '#4d463a', soft: '#8b8273', line: '#d9cfbb' };
+  }
+  function drawCard(bid, who){
+    var b = BOUQUETS.filter(function(x){ return x.id === bid; })[0];
+    if (!b) return null;
+    var cv = document.getElementById('cardCv');
+    if (!cv) return null;
+    var W = 640, H = 960, g = cv.getContext('2d');
+    cv.width = W; cv.height = H;
+    var P2 = cardPalette();
+    var lg = g.createLinearGradient(0, 0, W, H);
+    lg.addColorStop(0, P2.bg1); lg.addColorStop(1, P2.bg2);
+    g.fillStyle = lg; g.fillRect(0, 0, W, H);
+    g.strokeStyle = P2.line; g.lineWidth = 2;
+    g.strokeRect(26, 26, W - 52, H - 52);
+
+    var d = new Date();
+    g.fillStyle = P2.soft; g.font = '22px serif'; g.textAlign = 'left';
+    g.fillText('小花园 · ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日', 52, 86);
+
+    /* 花束：按用到的花材画一簇 */
+    var ids = Object.keys(b.need).filter(function(k){ return BYID[k]; });
+    var cx = W / 2, baseY = 300, n = 0;
+    ids.forEach(function(k){
+      var f = BYID[k], cnt = Math.min(4, b.need[k]);
+      for (var i = 0; i < cnt; i++) {
+        var a = (n * 2.4) % (Math.PI * 2);
+        var r = 70 + (n % 3) * 26;
+        var x = cx + Math.cos(a) * r, y = baseY + Math.sin(a) * r * 0.62;
+        g.strokeStyle = '#b9b09b'; g.lineWidth = 3;
+        g.beginPath(); g.moveTo(cx, 560); g.quadraticCurveTo(cx + (x - cx) * 0.6, 470, x, y); g.stroke();
+        for (var pp = 0; pp < 6; pp++) {
+          var ang = Math.PI * 2 / 6 * pp;
+          g.fillStyle = f.color;
+          g.beginPath();
+          g.ellipse(x + Math.cos(ang) * 13, y + Math.sin(ang) * 13, 11, 8, ang, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillStyle = '#fff8e4';
+        g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.fill();
+        n++;
+      }
+    });
+    /* 包装纸 */
+    g.fillStyle = 'rgba(233,226,209,.85)';
+    g.beginPath();
+    g.moveTo(cx - 90, 545); g.lineTo(cx + 90, 545); g.lineTo(cx + 46, 690); g.lineTo(cx - 46, 690);
+    g.closePath(); g.fill();
+    g.strokeStyle = P2.line; g.lineWidth = 2; g.stroke();
+
+    g.textAlign = 'center';
+    g.fillStyle = P2.ink; g.font = '46px serif';
+    g.fillText('「' + b.name + '」', cx, 790);
+    g.fillStyle = P2.soft; g.font = '25px serif';
+    g.fillText(b.desc || '', cx, 836);
+    var mainId = ids.length ? ids[0] : 'daisy';
+    var say = (typeof sayOf === 'function') ? sayOf(mainId) : '';
+    if (say) { g.font = '26px serif'; g.fillStyle = P2.ink; g.fillText(say, cx, 884); }
+    g.fillStyle = P2.soft; g.font = '22px serif';
+    g.fillText(who ? ('给 ' + who) : '放在你桌上', cx, 928);
+    return cv;
+  }
+  function openCard(bid){
+    var b = BOUQUETS.filter(function(x){ return x.id === bid; })[0];
+    if (!b) return;
+    _cardId = bid;
+    _cardWho = mates()[0] || '';
+    document.getElementById('shT').textContent = '做成一张花卡';
+    document.getElementById('shH').textContent = '卡会画成一张竖图，能直接放进和他的聊天里。';
+    var whoRow = mates().map(function(n){
+      return '<button class="buy' + (n === _cardWho ? ' on' : '') + '" data-act="cardwho" data-who="' + n + '">' + n + '</button>';
+    }).join(' ');
+    document.getElementById('shBody').innerHTML =
+      '<canvas id="cardCv" style="width:100%;border-radius:12px;display:block;background:#fff"></canvas>' +
+      '<div style="margin:10px 0 6px;font-size:12px;color:#9a948a">写给谁：</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' + whoRow + '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:12px">' +
+      '<button class="buy on" data-act="cardsend" data-who="' + _cardWho + '" style="flex:1">放进他的聊天</button>' +
+      '<button class="buy" data-act="cardsave" style="flex:1">存成图片</button></div>';
+    document.getElementById('mask').classList.add('on');
+    setTimeout(function(){ drawCard(bid, _cardWho); }, 30);
+  }
+  function cardDataUrl(){
+    var cv = document.getElementById('cardCv');
+    if (!cv) return '';
+    try { return cv.toDataURL('image/jpeg', 0.72); } catch (e) { return ''; }
+  }
+  function saveCard(){
+    var url = cardDataUrl();
+    if (!url) { toast('这张没画出来'); return; }
+    var a = document.createElement('a');
+    a.href = url; a.download = '花卡-' + _cardId + '.jpg';
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1200);
+    toast('花卡存下来了');
+  }
+  function sendCard(who){
+    var url = cardDataUrl();
+    if (!url) { toast('这张没画出来'); return; }
+    var cid = taIdOf(who || _cardWho);
+    if (!cid) { toast('要先在主页和他聊过一句'); return; }
+    pushChatImg(cid, url, function(ok){
+      if (!ok) { toast('没能放进聊天，先存成图片吧'); return; }
+      toast('花卡放进和 ' + (who || _cardWho) + ' 的聊天了');
+      logAdd('把一张花卡放进了 ' + (who || _cardWho) + ' 的聊天');
+      closeSheet();
+    });
+  }
+  function pushChatImg(cid, dataUrl, cb){
+    var req;
+    try { req = indexedDB.open('ordinal-db'); } catch (e) { cb(false); return; }
+    req.onerror = function(){ cb(false); };
+    req.onsuccess = function(){
+      var db = req.result;
+      var tx, st, tree;
+      try {
+        var hasData = false;
+        try { hasData = db.objectStoreNames.contains('data'); } catch (e2) {}
+        if (!hasData) { cb(false); return; }
+        tx = db.transaction('data', 'readwrite');
+        st = tx.objectStore('data');
+      } catch (e) { cb(false); return; }
+      var g = st.get('all');
+      g.onsuccess = function(){
+        tree = g.result;
+        if (!tree || !tree.chats || !tree.chats[cid] || !Array.isArray(tree.chats[cid].msgs)) { cb(false); return; }
+        var d = new Date();
+        var hh = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+        tree.chats[cid].msgs.push({
+          id: Date.now() * 100 + Math.floor(Math.random() * 90),
+          from: 'me', text: '', sticker: dataUrl, imgKind: 'image',
+          time: hh, date: d.toLocaleDateString('zh-CN')
+        });
+        var put = st.put(tree, 'all');
+        put.onsuccess = function(){ cb(true); };
+        put.onerror = function(){ cb(false); };
+      };
+      g.onerror = function(){ cb(false); };
+    };
+  }
+
+  function openPack(){
+    var r = Math.random(), pick = null;
+    var hid = F.filter(function(f){ return f.kind === 's'; });
+    var sea = F.filter(function(f){ return f.kind === 'q'; });
+    var hyb = F.filter(function(f){ return f.kind === 'x'; });
+    var base = F.filter(function(f){ return !f.kind && f.price; });
+    if (r < 0.03 && hid.length) pick = hid[Math.floor(Math.random() * hid.length)];
+    else if (r < 0.15 && sea.length) pick = sea[Math.floor(Math.random() * sea.length)];
+    else if (r < 0.35 && hyb.length) pick = hyb[Math.floor(Math.random() * hyb.length)];
+    else pick = base[Math.floor(Math.random() * base.length)];
+    if (!pick) return;
+    S.bag[pick.id] = (S.bag[pick.id] || 0) + 1;
+    save(); renderAll();
+    var rare = (pick.kind === 's') ? '★ ' : '';
+    toast(rare + '种子包里是「' + pick.name + '」');
+    logAdd('拆开一颗种子包：' + pick.name);
+  }
+
   function renderShop(){
     var box = document.getElementById('shop'), lv = levelOf(S.exp);
     var html = '<div class="sec">种子（现在是' + SEASON_NAME[seasonOf()] + '天）</div>';
@@ -1058,11 +1241,20 @@ svg.fl{display:block}
       var can = lv >= needLv && S.coins >= s.price;
       html += '<div class="it">' + svgFlower(s.color, s.petals, 34) +
         '<div class="sm"><div class="sn">' + s.name + '</div><div class="sd">' +
-        Math.round(s.grow / 60) + ' 分钟成熟 · 收 ' + s.gain + ' 花露 · ' + s.exp + ' 园艺' +
+        fmtDur(s.grow) + '成熟 · 收 ' + s.gain + ' 花露 · ' + s.exp + ' 园艺' +
         (lv < needLv ? (' · 需 Lv ' + needLv) : '') + '</div></div>' +
         '<button class="buy" data-act="buy" data-i="' + F.indexOf(s) + '"' + (can ? '' : ' disabled') + '>' +
         s.price + ' 花露</button></div>';
     });
+    html += '<div class="sec">道具</div>';
+    var aw = Math.max(0, (S.autoWater || 0) - Date.now());
+    html += '<div class="it"><div style="width:34px;text-align:center;font-size:20px">🚿</div>' +
+      '<div class="sm"><div class="sn">自动浇水器</div><div class="sd">' +
+      (aw > 0 ? ('正在工作 · 还剩 ' + fmtDur(aw / 1000)) : ('12 小时内不用手动浇水')) + '</div></div>' +
+      '<button class="buy" data-act="shopitem" data-k="sprink"' + (S.coins >= 350 ? '' : ' disabled') + '>350</button></div>';
+    html += '<div class="it"><div style="width:34px;text-align:center;font-size:20px">🎁</div>' +
+      '<div class="sm"><div class="sn">神秘种子包</div><div class="sd">开出什么看运气，隐藏花 3%</div></div>' +
+      '<button class="buy" data-act="shopitem" data-k="pack"' + (S.coins >= 300 ? '' : ' disabled') + '>300</button></div>';
     html += '<div class="sec">装饰（买了就有，摆上才生效）</div>';
     html += '<div style="font-size:11px;color:#9a948a;margin:-4px 2px 8px;line-height:1.6">最多同时摆 4 件 · 当前合计：' + decoSummary() + '</div>';
     DECO.forEach(function(d){
@@ -1174,7 +1366,8 @@ svg.fl{display:block}
       html += '<div class="it"><div class="sm"><div class="sn">' + b.name + (made ? ' ·存着 ' + made + ' 束' : '') + '</div>' +
         '<div class="sd">' + b.desc + '<br>' + (craftable ? needTxt.join(' · ') : (b.note || '')) + '</div></div>' +
         (craftable ? '<button class="buy' + (can ? '' : '') + '" data-act="bouq" data-id="' + b.id + '"' + (can ? '' : ' disabled') + '>做一束</button>' : '') +
-        (made ? '<button class="buy on" data-act="sendbouq" data-id="' + b.id + '">送</button>' : '') + '</div>';
+        (made ? '<button class="buy on" data-act="sendbouq" data-id="' + b.id + '">送</button>' : '') +
+        (made ? '<button class="buy" data-act="cardmake" data-id="' + b.id + '">花卡</button>' : '') + '</div>';
     });
     if (S.taBouq && S.taBouq.length) {
       html += '<div class="sec">他包的花束（名字是他起的）</div>';
@@ -1794,6 +1987,20 @@ svg.fl{display:block}
     save(); renderAll();
     toast('摘到' + b.name + ' · 花语：' + sayOf(b.id));
   }
+  function visitSaid(who, acts){
+    var has = acts.join('');
+    var t = [];
+    if (has.indexOf('浇') >= 0) t.push('顺手浇了点水，你老忘。');
+    if (has.indexOf('赶') >= 0) t.push('那几处虫子我拍了。');
+    if (has.indexOf('肥') >= 0) t.push('肥给过了，别再加。');
+    if (has.indexOf('收') >= 0) t.push('熟的我收了，放你篮子里。');
+    if (has.indexOf('种子') >= 0) t.push('留了颗种子在桌上。');
+    if (has.indexOf('便签') >= 0) t.push('纸条看了，字还是那么小。');
+    if (!t.length) t.push(acts.length ? '转了转，没动什么。' : '进来站了一会儿，又走了。');
+    if (t.length === 1) return t[0];
+    return t[Math.abs(hueOf(who)) % t.length];
+  }
+
   function visitLabel(v){
     return v.mode === 'call' ? '你喊来的' : (v.mode === 'auto' ? '自己来的' : '来过');
   }
@@ -1832,7 +2039,9 @@ svg.fl{display:block}
         '<div style="width:42px;flex:0 0 42px;color:#a9a294">' + hh + '</div>' +
         '<div style="flex:1"><span style="color:' + hueOf(v.who) + ';font-weight:600">' + escA(v.who) + '</span> ' +
         '<span style="color:#9a948a;font-size:11.5px">' + visitLabel(v) + '</span><br>' +
-        '<span style="color:#7d766a">' + escA(acts) + '</span></div></div>';
+        '<span style="color:#7d766a">' + escA(acts) + '</span>' +
+        (v.said ? '<div style="color:#a9a294;font-size:11.5px;font-style:italic">“' + escA(v.said) + '”</div>' : '') +
+        '</div></div>';
     });
     box.innerHTML = html;
   }
@@ -2081,6 +2290,7 @@ svg.fl{display:block}
     if (pestDone) bits.push('赶走 ' + pestDone + ' 处小虫');
     if (fertDone) bits.push('施了一株肥');
     if (!Array.isArray(S.visits)) S.visits = [];
+    var said = '';
     var acts = [];
     if (n) acts.push('浇了 ' + n + ' 株');
     if (pestDone) acts.push('赶走 ' + pestDone + ' 处小虫');
@@ -2088,7 +2298,8 @@ svg.fl{display:block}
     if (picked) acts.push('收了 ' + picked + ' 朵花');
     if (gift) acts.push('留下 1 颗' + gift + '种子');
     if (r.pendingPicked) acts.push('读了桌上的便签');
-    S.visits.push({t: stamp || now, who: who, acts: acts, mode: mode});
+    if (typeof visitSaid === 'function') said = visitSaid(who, acts);
+    S.visits.push({t: stamp || now, who: who, acts: acts, mode: mode, said: said});
     if (S.visits.length > 90) S.visits.shift();
     if (!S.miss && Math.random() < 0.5) newMiss(who);
     logAdd(who + ' 来过：' + (bits.length ? bits.join('、') : '看了看花'), stamp);
@@ -2618,6 +2829,33 @@ svg.fl{display:block}
         return;
       }
       if (act === 'bouq') { makeBouquet(b.getAttribute('data-id')); return; }
+      if (act === 'cardmake') { openCard(b.getAttribute('data-id')); return; }
+      if (act === 'cardsend') { sendCard(b.getAttribute('data-who')); return; }
+      if (act === 'cardsave') { saveCard(); return; }
+      if (act === 'shopitem') {
+        var kk = b.getAttribute('data-k');
+        if (kk === 'sprink') {
+          if (S.coins < 350) { toast('花露不够'); return; }
+          S.coins -= 350;
+          S.autoWater = Math.max(S.autoWater || 0, Date.now()) + 12 * 60 * 60 * 1000;
+          save(); renderAll();
+          toast('自动浇水器装上了 · 12 小时内不用管水');
+        } else if (kk === 'pack') {
+          if (S.coins < 300) { toast('花露不够'); return; }
+          S.coins -= 300;
+          openPack();
+        }
+        return;
+      }
+      if (act === 'cardwho') {
+        _cardWho = b.getAttribute('data-who');
+        var sd = document.querySelectorAll('[data-act=cardwho]');
+        for (var ci = 0; ci < sd.length; ci++) sd[ci].classList.toggle('on', sd[ci].getAttribute('data-who') === _cardWho);
+        var csb = document.querySelector('[data-act=cardsend]');
+        if (csb) csb.setAttribute('data-who', _cardWho);
+        drawCard(_cardId, _cardWho);
+        return;
+      }
       if (act === 'greenbuy') {
         if (levelOf(S.exp) < 8) { toast('要到 Lv 8 才搭得起来'); return; }
         if (S.coins < GREEN_PRICE) { toast('花露不够'); return; }
