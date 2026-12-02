@@ -138,7 +138,7 @@ svg.fl{display:block}
 
   <div class="stats">
     <div class="stat"><div class="k">花露</div><div class="v" id="sCoins">0</div></div>
-    <div class="stat"><div class="k">园艺等级</div><div class="v" id="sLvl">1</div><div class="bar"><i id="sLvlBar"></i></div></div>
+    <div class="stat"><div class="k">园艺等级</div><div class="v" id="sLvl">1</div><div class="bar"><i id="sLvlBar"></i></div><div id="sTitle" style="font-size:10.5px;color:#9a948a;margin-top:2px"></div></div>
     <div class="stat"><div class="k">连续收获</div><div class="v" id="sStreak">0 天</div></div>
   </div>
   <div class="buffs" id="buffs"></div>
@@ -561,6 +561,36 @@ svg.fl{display:block}
   function need(n){ return 30 * (n - 1) * (n - 1); }
   function levelOf(exp){ var n = 1; while (n < 40 && exp >= need(n + 1)) n++; return n; }
   function progOf(lv, exp){ var a = need(lv), b = need(lv + 1); return Math.max(0, Math.min(1, (exp - a) / (b - a))); }
+  var TITLES = [
+    {lv:1,  name:'门口新客'},
+    {lv:3,  name:'半个手艺人'},
+    {lv:5,  name:'能养活花的'},
+    {lv:8,  name:'小花园东家'},
+    {lv:12, name:'镇上有名的'},
+    {lv:16, name:'花草行家'},
+    {lv:20, name:'老园丁'},
+    {lv:26, name:'园子里说了算的'},
+    {lv:32, name:'花匠里的老家伙'},
+    {lv:40, name:'满园之主'}
+  ];
+  function titleOf(lv){ var t = TITLES[0]; for (var i = 0; i < TITLES.length; i++) if (lv >= TITLES[i].lv) t = TITLES[i]; return t; }
+  function nextTitle(lv){ for (var i = 0; i < TITLES.length; i++) if (TITLES[i].lv > lv) return TITLES[i]; return null; }
+  function lvGainMul(lv){ return 1 + Math.min(0.45, 0.015 * (lv - 1)); }
+  function lvSpeedMul(lv){ return Math.max(0.8, 1 - 0.008 * (lv - 1)); }
+  function lvNote(lv){
+    return '收成 +' + Math.round((lvGainMul(lv) - 1) * 100) + '% · 长得快 ' + Math.round((1 - lvSpeedMul(lv)) * 100) + '%';
+  }
+  function levelUp(n){
+    var t = titleOf(n), bonus = 60 * n;
+    S.coins += bonus;
+    var tier = TITLES.filter(function(x){ return x.lv === n; })[0];
+    logAdd('园艺升到 Lv ' + n + '（' + t.name + '）');
+    setTimeout(function(){
+      toast('园艺升到 Lv ' + n + (tier ? ' · 「' + t.name + '」' : '') + '，+' + bonus + ' 花露');
+    }, 900);
+    if (tier) setTimeout(function(){ toast('新称号「' + t.name + '」'); }, 3000);
+  }
+
   function plotCost(i){ return i < 16 ? 120 * (i - 3) : 500 + 300 * (i - 16); }
   function plotLevel(i){ return i < 16 ? Math.ceil(i / 2) : 10; }
 
@@ -817,7 +847,7 @@ svg.fl{display:block}
     var sec = seed ? seed.grow : 600;
     var sg = seasonGrow();
     if (greenActive()) sg = Math.max(1, sg);
-    var mul = speedMul() * soilSpeed(p.soil) * sg;
+    var mul = speedMul() * soilSpeed(p.soil) * sg * lvSpeedMul(levelOf(S.exp));
     if (greenActive()) mul *= 1.25;
     if (weatherKind() === 'rain') mul *= 1.1;
     if (weatherKind() === 'storm') mul *= 0.7;
@@ -880,6 +910,7 @@ svg.fl{display:block}
     document.getElementById('sCoins').textContent = Math.floor(S.coins);
     document.getElementById('sLvl').textContent = 'Lv ' + lv;
     document.getElementById('sLvlBar').style.width = (progOf(lv, S.exp) * 100).toFixed(1) + '%';
+    document.getElementById('sTitle').textContent = titleOf(lv).name;
     document.getElementById('sStreak').textContent = S.streak + ' 天';
     document.getElementById('wea').textContent = SEASON_NAME[seasonOf()] + ' · ' + weatherName() + (isNight() ? ' · 夜' : '');
     document.body.classList.toggle('night', isNight());
@@ -1599,7 +1630,23 @@ svg.fl{display:block}
         '<div style="font-size:10.5px;color:#a9a294">' + a.desc + '</div></div>' +
         '<div style="font-size:11px;color:#9a948a">' + (has ? '已得' : '+' + a.coin) + '</div></div>';
     }).join('');
-    box.innerHTML = '<div style="font-size:11.5px;color:#8b857a;margin:12px 2px 2px">徽章 ' + got + '/' + ACH.length + '</div>' +
+    var lv = levelOf(S.exp), t = titleOf(lv), nt = nextTitle(lv);
+    var left = nt ? (need(nt.lv) - S.exp) : 0;
+    var lvCard = '<div style="font-size:11.5px;color:#8b857a;margin:12px 2px 2px">园艺 · Lv ' + lv + '</div>' +
+      '<div style="background:#fff;border-radius:14px;padding:11px 13px;box-shadow:0 2px 8px rgba(60,50,30,.06)">' +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline">' +
+          '<span style="font-size:15px;color:#4d463a">「' + t.name + '」</span>' +
+          '<span style="font-size:11px;color:#8b857a">' + lvNote(lv) + '</span>' +
+        '</div>' +
+        '<div style="height:5px;background:#eee8db;border-radius:3px;margin:8px 0 6px;overflow:hidden">' +
+          '<i style="display:block;height:100%;width:' + (progOf(lv, S.exp) * 100).toFixed(1) + '%;background:#8fbe7d"></i></div>' +
+        '<div style="font-size:11px;color:#9a948a">' +
+          (nt ? ('再 ' + left + ' 点经验到 Lv ' + nt.lv + '「' + nt.name + '」')
+              : '已经到顶了，这园子归你') +
+        '</div>' +
+      '</div>';
+    box.innerHTML = lvCard +
+      '<div style="font-size:11.5px;color:#8b857a;margin:12px 2px 2px">徽章 ' + got + '/' + ACH.length + '</div>' +
       '<div style="background:#fff;border-radius:14px;padding:4px 12px 8px;box-shadow:0 2px 8px rgba(60,50,30,.06)">' + rows + '</div>';
   }
 
@@ -2442,7 +2489,7 @@ svg.fl{display:block}
     if (!c.ripe) return 0;
 
     var rain = isRain(), night = isNight(), lv = levelOf(S.exp);
-    var gain = seed.gain * soilGain(p.soil) * seasonGain() * (1 + (rain ? 0.2 : 0) + buffSum('gain') + decoSum('gain'));
+    var gain = seed.gain * soilGain(p.soil) * seasonGain() * lvGainMul(lv) * (1 + (rain ? 0.2 : 0) + buffSum('gain') + decoSum('gain'));
     var exp = seed.exp, mut = null;
 
     if (!p.hyb) {
@@ -2456,6 +2503,7 @@ svg.fl{display:block}
 
     S.coins += Math.round(gain);
     S.exp += exp;
+    if (levelOf(S.exp) > lv) levelUp(levelOf(S.exp));
 
     var dexId = mut || p.seed;
     var d = S.dex[dexId] || (S.dex[dexId] = {n:0, first:Date.now()});
