@@ -237,6 +237,9 @@ svg.fl{display:block}
   var HELPER_CD = 4 * 60 * 60 * 1000;
 
   /* ---------- 花种 ---------- */
+  var GROW_SLOW = 1;     /* 全局生长倍率：1＝按下面重排后的时间走，越大越慢 */
+  var GROW_BASE = 7200;  /* 最便宜的雏菊＝2 小时；越贵的花按幂次往上拉 */
+  var GROW_POW = 0.72;   /* 幂次：越小，贵花拉得越狠（0.72 → 芍药约 17 小时） */
   var F = [
     {id:'daisy',   name:'雏菊',   price:20,  grow:300,  gain:40,  exp:8,   color:'#f2d06b', petals:8},
     {id:'clover',  name:'三叶草', price:30,  grow:420,  gain:55,  exp:10,  color:'#8fbf7a', petals:3},
@@ -332,6 +335,10 @@ svg.fl{display:block}
     {id:'h_yun',  name:'云絮花', grow:2000, gain:620,  exp:86,  color:'#eef1f8', petals:12,kind:'s'}
   ];
   var BYID = {}; F.forEach(function(f){ BYID[f.id] = f; });
+  /* 生长时间重排：原来按分钟算，现在整片拉成「小时级」，一天只长得出几拨 */
+  F.forEach(function(f){
+    f.grow = Math.round(GROW_BASE * Math.pow(f.grow / 300, GROW_POW));
+  });
   var SAY = {
     daisy:'藏在心里的喜欢', clover:'想和你一起走运', violet:'我一直在你看不见的地方',
     tulip:'想说的话都在这朵花里', baby:'一点点也算数', carnation:'记得回家吃饭',
@@ -491,7 +498,6 @@ svg.fl{display:block}
     if (m >= 9 && m <= 11) return 'autumn';
     return 'winter';
   }
-  var GROW_SLOW = 1.5;   /* 全局生长减速：1＝原来的速度，越大长得越慢 */
   function seasonGrow(){
     var x = seasonOf();
     return x === 'spring' ? 1.08 : (x === 'summer' ? 1.12 : (x === 'autumn' ? 1 : 0.78));
@@ -1119,7 +1125,7 @@ svg.fl{display:block}
   /* ---------- 每日任务 ---------- */
   var TASKS = [
     {id:'water', name:'给花浇水', need:5, coin:200, txt:'浇 5 株'},
-    {id:'harvest', name:'收花', need:2, coin:280, txt:'收 2 株'},
+    {id:'harvest', name:'收花', need:1, coin:280, txt:'收 1 株'},
     {id:'fert', name:'施肥', need:2, coin:360, txt:'施 2 次肥'}
   ];
   function ensureDay(){
