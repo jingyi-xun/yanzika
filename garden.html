@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>小花园</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="小花园">
+
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;background:#f7f4ee;color:#2e2b26;
@@ -3200,6 +3206,30 @@ svg.fl{display:block}
   });
   var _seenTick = 0;
   setInterval(function(){ _seenTick++; if (_seenTick % 10 === 0 && !document.hidden) { S.lastSeen = Date.now(); save(); } spawnEvents(); autoVisit(); if (view === 'garden') { renderPlots(); renderHead(); renderHelperBtn(); renderNote(); } else { renderHead(); } }, 1200);
+})();
+</script>
+
+<script>
+/* 装到桌面：PWA 安装提示 + 小提示条 */
+(function(){
+  var deferred = null, bar = null;
+  function showBar(){
+    if (bar) return;
+    bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:14px;z-index:90;background:#fff;border-radius:14px;' +
+      'box-shadow:0 6px 20px rgba(60,50,30,.18);padding:11px 12px;display:flex;gap:10px;align-items:center;font-size:12.5px;color:#4d463a';
+    bar.innerHTML = '<span style="flex:1;line-height:1.6">装到桌面，以后像 App 一样打开，不用每次找网址。</span>' +
+      '<button id="pwaGo" style="border:0;border-radius:10px;background:#8fbe7d;color:#fff;padding:7px 12px;font-size:12.5px">装</button>' +
+      '<button id="pwaNo" style="border:0;background:transparent;color:#a9a294;font-size:12px">以后</button>';
+    document.body.appendChild(bar);
+    bar.querySelector('#pwaGo').onclick = function(){ if (deferred) { deferred.prompt(); deferred = null; bar.remove(); bar = null; } };
+    bar.querySelector('#pwaNo').onclick = function(){ try { localStorage.setItem('jy-pwa-tip','1'); } catch(e){} bar.remove(); bar = null; };
+  }
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault(); deferred = e;
+    try { if (!localStorage.getItem('jy-pwa-tip')) setTimeout(showBar, 4500); } catch(err) { setTimeout(showBar, 4500); }
+  });
+  window.addEventListener('appinstalled', function(){ try { localStorage.setItem('jy-pwa-tip','1'); } catch(e){} });
 })();
 </script>
 </body>
