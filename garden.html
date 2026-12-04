@@ -150,6 +150,7 @@ svg.fl{display:block}
   <div class="buffs" id="buffs"></div>
   <div id="offline" style="display:none;margin-bottom:9px"></div>
   <div id="checkin" style="margin-bottom:9px"></div>
+  <div id="taCorner" style="margin-bottom:9px"></div>
   <div id="tasks"></div>
   <div id="achs"></div>
 
@@ -1646,6 +1647,122 @@ svg.fl{display:block}
     save(); renderAll();
     toast('接到露水 +120 花露');
   }
+  /* ===== 他的一角：TA 自己种的一块 + 代你干活 ===== */
+  var TA_NOTES = [
+    '今天风大，别站在窗边太久。',
+    '你上次说累，我记着。今天也别硬撑。',
+    '花我替你收了一枝，放你桌上了。',
+    '这块地我种着，你路过时看一眼就好。',
+    '土有点干，我没浇太狠——你也是这样，别一下子把自己浇透。',
+    '我在这儿。你忙你的，不用回。',
+    '开花了，颜色挑的是你上次说好看的那种。',
+    '别总低头看手机，脖子会疼。'
+  ];
+  function taWho(){ var n = taNames(); return (n && n[0]) || ''; }
+  function taDayKey(){ var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function ensureCorner(){
+    if (!S.corner || typeof S.corner !== 'object') S.corner = { seed: '', plantedAt: 0, note: '', noteAt: 0, log: [] };
+    var c = S.corner;
+    if (!Array.isArray(c.log)) c.log = [];
+    if (!c.seed) {
+      var pool = F.filter(function(f){ return !f.kind; });
+      var sd = pool[Math.floor(Math.random() * pool.length)];
+      c.seed = sd.id; c.plantedAt = Date.now(); c.note = ''; c.noteAt = 0;
+      c.log.push({ t: Date.now(), s: '他在花圃角落种下一株' + sd.name });
+    }
+    return c;
+  }
+  function cornerPlot(c){ return { seed: c.seed, plantedAt: c.plantedAt, wateredAt: Date.now() - 60 * 1000, light: 'any', fat: 0, trim: 1, strong: 1 }; }
+  function cornerSync(){
+    var c = ensureCorner();
+    var cc = calc(cornerPlot(c), Date.now());
+    if (cc.ratio >= 1 && !c.note) {
+      c.note = TA_NOTES[Math.floor(Math.random() * TA_NOTES.length)];
+      c.noteAt = Date.now();
+      c.log.push({ t: Date.now(), s: '他收了这株' + ((BYID[c.seed] || {}).name || '花') + '，留下一张字条' });
+      toast('他收了角落那株花，留了张字条');
+    }
+    if (c.note && Date.now() - c.noteAt > 8 * 3600 * 1000) { c.seed = ''; c.note = ''; c.noteAt = 0; ensureCorner(); }
+    save();
+    return c;
+  }
+  function taHelp(kind){
+    var c = ensureCorner();
+    var d = taDayKey();
+    if (!S.taHelp || S.taHelp.day !== d) S.taHelp = { day: d, water: 0, pest: 0, trim: 0 };
+    if (S.taHelp[kind]) { toast('今天这事他已经替你做过了'); return; }
+    var n = 0, label = '';
+    if (kind === 'water') {
+      label = '浇水';
+      S.plots.forEach(function(pp){
+        if (!pp || !pp.seed) return;
+        var cc = calc(pp, Date.now());
+        if (cc.dead) return;
+        if (cc.water < 70) { pp.wateredAt = Date.now(); n++; }
+      });
+    } else if (kind === 'pest') {
+      label = '除虫';
+      S.plots.forEach(function(pp){ if (pp && pp.pest) { pp.pest = false; n++; } });
+    } else {
+      label = '打顶';
+      S.plots.forEach(function(pp){
+        if (!pp || !pp.seed || pp.trim) return;
+        var cc = calc(pp, Date.now());
+        if (cc.dead || cc.ratio >= 1) return;
+        pp.trim = true; n++;
+      });
+    }
+    if (!n) { toast('今天没有需要' + label + '的地，这次不算他用过'); return; }
+    S.taHelp[kind] = 1;
+    c.log.push({ t: Date.now(), s: '他替你' + label + '（' + n + ' 块）' });
+    save(); renderAll();
+    var who = taWho();
+    var line = kind === 'water' ? ('（他刚替我把 ' + n + ' 块地浇了，水壶还搁在门边）')
+      : (kind === 'pest' ? ('（他把 ' + n + ' 块地的虫清了，手上还沾着土）')
+      : ('（他替我给 ' + n + ' 株打了顶，剪下来的枝叶收在小篮里）'));
+    if (who && flowerNote(who, line)) toast('他' + label + '了 ' + n + ' 块，去聊天看看他说什么');
+    else toast('他' + label + '了 ' + n + ' 块');
+  }
+  function renderTaCorner(){
+    var box = document.getElementById('taCorner');
+    if (!box) return;
+    var c = cornerSync();
+    var cc = calc(cornerPlot(c), Date.now());
+    var sd = BYID[c.seed] || { name: '花', color: '#e9a0a8', petals: 6 };
+    var who = taWho() || '他';
+    var stat = c.note ? '他收过一茬了 · 字条压在土边'
+      : (cc.ratio >= 1 ? '开好了，等他收' : (stageName(cc.ratio) + ' · 还需 ' + fmtLeft(cc.left)));
+    var log = (c.log || []).slice(-3).reverse().map(function(e){
+      var d0 = new Date(e.t);
+      return (d0.getMonth() + 1) + '-' + d0.getDate() + ' ' + e.s;
+    }).join('<br>');
+    box.innerHTML = '<div class="card" style="padding:13px">'
+      + '<div style="display:flex;align-items:center;gap:6px"><b style="font-size:13.5px">他的一角</b>'
+      + '<span style="font-size:11px;color:#9a948a">' + who + '自己种的那块</span></div>'
+      + '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">'
+      + svgFlower(sd.color, sd.petals, 40)
+      + '<div style="flex:1"><div style="font-size:12.5px">' + sd.name + ' · ' + stat + '</div>'
+      + '<div class="bar" style="margin-top:6px"><i style="width:' + Math.round(c.note ? 100 : cc.ratio * 100) + '%"></i></div></div></div>'
+      + (c.note ? '<div style="margin-top:9px;font-size:12px;color:#6f6a60;background:#f3efe6;border-radius:8px;padding:8px 10px">字条：' + c.note + '</div>' : '')
+      + '<div style="margin-top:9px;font-size:11px;color:#9a948a;line-height:1.7">' + (log || '这几天还没什么动静') + '</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:10px">'
+      + '<button class="buy" data-tac="water">让他浇水</button>'
+      + '<button class="buy" data-tac="pest">让他除虫</button>'
+      + '<button class="buy" data-tac="trim">让他修枝</button>'
+      + '<button class="buy" data-tac="chat" style="background:#e7e2d6;color:#5c574d">去聊天</button></div></div>';
+  }
+  (function(){
+    if (window.__taCornerBind) return;
+    window.__taCornerBind = 1;
+    document.addEventListener('click', function(e){
+      var b = e.target && e.target.closest ? e.target.closest('[data-tac]') : null;
+      if (!b) return;
+      var k = b.getAttribute('data-tac');
+      if (k === 'chat') { var w = taWho(); if (w) goChat(w); else toast('还没和谁聊过，先去主页聊一句'); return; }
+      taHelp(k);
+    }, true);
+  })();
+
   function renderTasks(){
     var box = document.getElementById('tasks');
     if (!box) return;
@@ -2566,7 +2683,7 @@ svg.fl{display:block}
   function renderAll(){
     if (S) checkAch();
     renderHead();
-    if (view === 'garden') { renderPlots(); renderDeco(); renderNote(); renderDiary(); renderCheckin(); renderTasks(); renderAch(); renderRooms(); renderGreen(); renderMiss(); }
+    if (view === 'garden') { renderPlots(); renderDeco(); renderNote(); renderDiary(); renderCheckin(); renderTaCorner(); renderTasks(); renderAch(); renderRooms(); renderGreen(); renderMiss(); }
     else if (view === 'dex') renderDex();
     else if (view === 'shop') renderShop();
     else if (view === 'store') renderStore();
