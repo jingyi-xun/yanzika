@@ -442,13 +442,16 @@ svg.fl{display:block}
     {id:'pond',   name:'小池塘',   price:360, grow:0.12,               desc:'生长 +12%'},
     {id:'herb',   name:'香草坛',   price:420, hyb:0.1,                 desc:'杂交成功率 +10%（加算）'},
     {id:'hive',   name:'蜂箱',     price:520, bee:0.5,                 desc:'蜜蜂出现率 +50%'},
+    {id:'birdhouse',name:'鸟屋',   price:320, bird:1, gain:0.03,        desc:'鸟来得更勤，还住进来一只 · 收花 +3%'},
+    {id:'bughouse',name:'昆虫旅馆',price:360, bug:1, grow:0.05,         desc:'招来蝴蝶，院子里更热闹 · 生长 +5%'},
     {id:'green',  name:'温室',     price:680, grow:0.25, wlife:0.15,   desc:'生长 +25%，水分 +15%'},
     {id:'shed',   name:'小棚',     price:780, grow:0.18, gain:0.12,    desc:'生长 +18%，收花 +12%'}
   ];
   var SETS = [
     {ids:['stone','lamp','bell'],  name:'石径三件', grow:0.05},
     {ids:['rack','herb','hive'],   name:'花架一组', gain:0.05, hyb:0.03},
-    {ids:['green','pond','swing'], name:'水边温室', grow:0.08, wlife:0.05}
+    {ids:['green','pond','swing'], name:'水边温室', grow:0.08, wlife:0.05},
+    {ids:['birdhouse','bughouse','hive'], name:'客居三件', gain:0.04, grow:0.03}
   ];
   function activeSets(){
     return SETS.filter(function(x){
@@ -470,6 +473,10 @@ svg.fl{display:block}
     if (hy) parts.push('杂交 +' + Math.round(hy * 100) + '%');
     if (pe) parts.push('防虫 -' + Math.round(Math.min(0.85, pe) * 100) + '%');
     if (be) parts.push('蜜蜂 +' + Math.round(be * 100) + '%');
+    var homes = [];
+    if (decoSum('bird')) homes.push('鸟屋');
+    if (decoSum('bug')) homes.push('昆虫旅馆');
+    if (homes.length) parts.push('住客·' + homes.join('、'));
     var sets = activeSets().map(function(x){ return x.name; });
     if (sets.length) parts.push('套装·' + sets.join('、'));
     return parts.length ? parts.join(' · ') : '暂无加成';
@@ -1961,9 +1968,11 @@ svg.fl{display:block}
       + '</div>';
   }
 
-  /* ===== 院子里的小动物 ===== */
+  /* ===== 院子里的小动物（住客随装饰变多） ===== */
   var CAT_NAMES = ['团子', '橘子', '灰灰', '阿墨', '小满'];
   var BIRD_NAMES = ['小灰', '豆豆', '一点白', '啾啾'];
+  var GUEST_BIRD_NAMES = ['小棕', '阿啾', '屋檐客'];
+  var FLY_NAMES = ['小蝶', '一点黄', '白翅', '金粉'];
   var CAT_LINES = [
     '它翻了个身，把肚子给你看。',
     '它拿头顶了顶你的手心。',
@@ -1977,16 +1986,45 @@ svg.fl{display:block}
     '它啄了啄自己的羽毛，安静下来。',
     '它飞起来绕了一圈，又落回原处。'
   ];
+  var GUEST_LINES = [
+    '它从鸟屋里探出头，又缩了回去。',
+    '它衔了一小截干草回来，落在门口。',
+    '它在你手边停了一下，啄走一粒碎屑。'
+  ];
+  var FLY_LINES = [
+    '它落在你指尖上，翅上的粉蹭了一点下来。',
+    '它绕着花丛转了半圈，停在最开的那朵上。',
+    '它扇了两下翅膀，飞高又落低。'
+  ];
+  function hasDeco(id){ return (S.equipped || []).indexOf(id) >= 0; }
   function petsOf(){
     var d = todayKey();
     if (!S.pets || typeof S.pets !== 'object') S.pets = {};
-    if (!S.pets.cat) S.pets.cat = {name: CAT_NAMES[Math.floor(Math.random() * CAT_NAMES.length)], since: Date.now(), day: '', n: 0};
-    if (!S.pets.bird) S.pets.bird = {name: BIRD_NAMES[Math.floor(Math.random() * BIRD_NAMES.length)], since: Date.now(), day: '', n: 0};
-    ['cat', 'bird'].forEach(function(k){
+    function mk(k, pool){
+      if (!S.pets[k]) S.pets[k] = {name: pool[Math.floor(Math.random() * pool.length)], since: Date.now(), day: '', n: 0};
       if (S.pets[k].day !== d) { S.pets[k].day = d; S.pets[k].n = 0; }
       if (!S.pets[k].since) S.pets[k].since = Date.now();
-    });
+      return S.pets[k];
+    }
+    mk('cat', CAT_NAMES);
+    mk('bird', BIRD_NAMES);
+    if (hasDeco('birdhouse')) mk('bird2', GUEST_BIRD_NAMES);
+    if (hasDeco('bughouse')) mk('fly', FLY_NAMES);
     return S.pets;
+  }
+  function petDefs(){
+    var list = [];
+    list.push({k: 'cat', icon: catSvg(), limit: 3, btn: '摸一下', note: '它自己找的地方，赶不走也不打算赶'});
+    var bl = hasDeco('birdhouse') ? 3 : 1;
+    list.push({k: 'bird', icon: birdSvg('#9aa8b8'), limit: bl, btn: '听它唱',
+      note: hasDeco('birdhouse') ? '鸟屋摆上以后，它一天来好几趟' : '时不时叫一声，像在念谁的名字'});
+    if (hasDeco('birdhouse')) {
+      list.push({k: 'bird2', icon: birdSvg('#c2ab84'), limit: 1, btn: '喂它', note: '住进你搭的鸟屋里，白天多半在'});
+    }
+    if (hasDeco('bughouse')) {
+      list.push({k: 'fly', icon: flySvg(), limit: 2, btn: '逗逗它', note: '昆虫旅馆招来的，落一会儿又飞走'});
+    }
+    return list;
   }
   function catSvg(){
     return '<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true">'
@@ -1997,23 +2035,37 @@ svg.fl{display:block}
       + '<path d="M28.5 27c4 0 6 2.6 6 5.6" stroke="#9c9083" stroke-width="2.2" fill="none" stroke-linecap="round"/>'
       + '</svg>';
   }
-  function birdSvg(){
+  function birdSvg(col){
+    col = col || '#9aa8b8';
     return '<svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true">'
-      + '<path d="M11 21l-7 3.5 7 3.5z" fill="#8b98a8"/>'
-      + '<ellipse cx="20" cy="22" rx="9" ry="7.5" fill="#9aa8b8"/>'
-      + '<circle cx="27.5" cy="15.5" r="5" fill="#9aa8b8"/>'
+      + '<path d="M11 21l-7 3.5 7 3.5z" fill="' + col + '"/>'
+      + '<ellipse cx="20" cy="22" rx="9" ry="7.5" fill="' + col + '"/>'
+      + '<circle cx="27.5" cy="15.5" r="5" fill="' + col + '"/>'
       + '<path d="M32.5 15.5l5.5 2-5.5 2z" fill="#e2a35c"/>'
       + '<circle cx="29" cy="14.2" r="1.1" fill="#fffdf4"/>'
       + '<path d="M16 29l-.6 5M22 29.6l0 5" stroke="#7f8b99" stroke-width="1.8" stroke-linecap="round"/>'
       + '</svg>';
   }
+  function flySvg(){
+    return '<svg viewBox="0 0 40 40" width="30" height="30" aria-hidden="true">'
+      + '<path d="M20 21C12 9 4 13 6.5 21c2 7.5 9.5 7.5 13.5 0z" fill="#e8b45c"/>'
+      + '<path d="M20 21c8-12 16-8 13.5 0-2 7.5-9.5 7.5-13.5 0z" fill="#efc978"/>'
+      + '<path d="M20 11.5v19" stroke="#8b7a55" stroke-width="1.6" stroke-linecap="round"/>'
+      + '<path d="M20 11.5l-2.5-3M20 11.5l2.5-3" stroke="#8b7a55" stroke-width="1.2" stroke-linecap="round"/>'
+      + '</svg>';
+  }
   function petAct(kind){
     var ps = petsOf();
     var p = ps[kind];
-    var who = taWho() || '他';
+    if (!p) return;
+    var def = petDefs().filter(function(x){ return x.k === kind; })[0];
+    if (!def) return;
+    if (p.n >= def.limit) {
+      toast(kind === 'cat' ? (p.name + '今天被你摸够了，翻个身睡了') : (p.name + '今天已经来过这一趟了'));
+      return;
+    }
+    p.n++;
     if (kind === 'cat') {
-      if (p.n >= 3) { toast(p.name + '今天被你摸够了，翻个身睡了'); return; }
-      p.n++;
       var got = 3 + Math.floor(Math.random() * 6);
       S.coins += got;
       logAdd('摸了摸' + p.name + '，它翻了个身（+' + got + ' 花露）');
@@ -2021,39 +2073,65 @@ svg.fl{display:block}
       toast(CAT_LINES[Math.floor(Math.random() * CAT_LINES.length)] + ' +' + got + ' 花露');
       return;
     }
-    if (p.n >= 1) { toast(p.name + '已经唱过一段了，明天再来听'); return; }
-    p.n++;
-    if (Math.random() < 0.35) {
-      var pool = F.filter(function(f){ return !f.kind; });
-      var sd = pool[Math.floor(Math.random() * pool.length)];
-      S.bag[sd.id] = (S.bag[sd.id] || 0) + 1;
-      logAdd(p.name + '从篱笆上掉下一颗' + sd.name + '种子');
+    if (kind === 'bird' || kind === 'bird2') {
+      var chance = kind === 'bird2' ? 0.6 : 0.35;
+      if (Math.random() < chance) {
+        var pool = F.filter(function(f){ return !f.kind; });
+        var sd = pool[Math.floor(Math.random() * pool.length)];
+        S.bag[sd.id] = (S.bag[sd.id] || 0) + 1;
+        logAdd(p.name + '从篱笆上掉下一颗' + sd.name + '种子');
+        save(); renderAll();
+        toast(p.name + '抖了抖翅膀，掉下一颗「' + sd.name + '」种子');
+        return;
+      }
+      var c2 = kind === 'bird2' ? 15 : 12;
+      S.coins += c2;
+      logAdd('听' + p.name + '唱了一段（+' + c2 + ' 花露）');
       save(); renderAll();
-      toast(p.name + '抖了抖翅膀，掉下一颗「' + sd.name + '」种子');
+      toast((kind === 'bird2' ? GUEST_LINES : BIRD_LINES)[Math.floor(Math.random() * BIRD_LINES.length)] + ' +' + c2 + ' 花露');
       return;
     }
-    S.coins += 12;
-    logAdd('听' + p.name + '唱了一段（+12 花露）');
+    /* 蝴蝶：一天第一趟带一小段生长加成 */
+    if (p.n === 1) {
+      S.buffs.push({k: 'grow', v: 0.1, until: Date.now() + 20 * 60 * 1000});
+      S.coins += 6;
+      logAdd('逗了逗' + p.name + '，它绕着花丛转了一圈（生长 +10%，20 分钟）');
+      save(); renderAll();
+      toast(FLY_LINES[Math.floor(Math.random() * FLY_LINES.length)] + ' 生长 +10%，20 分钟');
+      return;
+    }
+    S.coins += 6;
     save(); renderAll();
-    toast(BIRD_LINES[Math.floor(Math.random() * BIRD_LINES.length)] + ' +12 花露');
+    toast(FLY_LINES[Math.floor(Math.random() * FLY_LINES.length)] + ' +6 花露');
   }
   function renderPets(){
     var box = document.getElementById('pets');
     if (!box) return;
     var ps = petsOf();
-    var days = Math.max(1, Math.floor((Date.now() - ps.cat.since) / 86400000) + 1);
-    var catLeft = 3 - ps.cat.n, birdLeft = 1 - ps.bird.n;
+    var defs = petDefs();
+    var rows = defs.map(function(d, idx){
+      var p = ps[d.k];
+      var left = Math.max(0, d.limit - p.n);
+      var sub = d.note;
+      if (d.k === 'cat') sub = '赖在这儿 ' + Math.max(1, Math.floor((Date.now() - p.since) / 86400000) + 1) + ' 天了 · ' + d.note;
+      var btn = '<button class="buy" data-tac="' + d.k + '" style="padding:6px 10px;font-size:11.5px"'
+        + (left > 0 ? '' : ' disabled') + '>' + d.btn + ' ' + left + '/' + d.limit + '</button>';
+      return (idx ? '<div style="height:1px;background:#f2efe8;margin:9px 0"></div>' : '')
+        + '<div style="display:flex;align-items:center;gap:9px">' + d.icon
+        + '<div style="flex:1;min-width:0"><div style="font-size:12.5px">' + p.name
+        + ' <span style="color:#9a948a;font-size:11px">' + (d.k === 'cat' ? '' : '院子里的') + '</span></div>'
+        + '<div style="font-size:10.5px;color:#a9a294;margin-top:2px">' + sub + '</div></div>'
+        + btn + '</div>';
+    }).join('');
+    var tips = [];
+    if (!hasDeco('birdhouse')) tips.push('摆上「鸟屋」，还会有鸟住进来');
+    if (!hasDeco('bughouse')) tips.push('摆上「昆虫旅馆」，蝴蝶就会来');
+    var tipHtml = tips.length
+      ? '<div style="font-size:10.5px;color:#b3ab9c;margin-top:9px;line-height:1.6">' + tips.join(' · ') + '（商店 → 装饰）</div>'
+      : '';
     box.innerHTML = '<div class="card" style="padding:11px 13px">'
-      + '<div style="display:flex;align-items:center;gap:9px">' + catSvg()
-      + '<div style="flex:1;min-width:0"><div style="font-size:12.5px">' + ps.cat.name + ' <span style="color:#9a948a;font-size:11px">赖在这儿 ' + days + ' 天了</span></div>'
-      + '<div style="font-size:10.5px;color:#a9a294;margin-top:2px">它自己找的地方，赶不走也不打算赶</div></div>'
-      + '<button class="buy" data-tac="cat" style="padding:6px 10px;font-size:11.5px"' + (catLeft > 0 ? '' : ' disabled') + '>摸一下 ' + catLeft + '/3</button></div>'
-      + '<div style="height:1px;background:#f2efe8;margin:9px 0"></div>'
-      + '<div style="display:flex;align-items:center;gap:9px">' + birdSvg()
-      + '<div style="flex:1;min-width:0"><div style="font-size:12.5px">' + ps.bird.name + ' <span style="color:#9a948a;font-size:11px">停在篱笆上</span></div>'
-      + '<div style="font-size:10.5px;color:#a9a294;margin-top:2px">时不时叫一声，像在念谁的名字</div></div>'
-      + '<button class="buy" data-tac="bird" style="padding:6px 10px;font-size:11.5px"' + (birdLeft > 0 ? '' : ' disabled') + '>听它唱 ' + birdLeft + '/1</button></div>'
-      + '</div>';
+      + '<div style="font-size:11px;color:#a9a294;margin-bottom:8px">住客 ' + defs.length + ' 位</div>'
+      + rows + tipHtml + '</div>';
   }
 
   (function(){
@@ -2065,7 +2143,7 @@ svg.fl{display:block}
       var k = b.getAttribute('data-tac');
       if (k === 'chat') { var w = taWho(); if (w) goChat(w); else toast('还没和谁聊过，先去主页聊一句'); return; }
       if (k === 'seed') { taSeedTake(); return; }
-      if (k === 'cat' || k === 'bird') { petAct(k); return; }
+      if (k === 'cat' || k === 'fly' || k.indexOf('bird') === 0) { petAct(k); return; }
       taHelp(k);
     }, true);
   })();
