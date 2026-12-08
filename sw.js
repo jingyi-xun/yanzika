@@ -1,4 +1,4 @@
-﻿// jy-build v33.3.4b 缓存换新版（PWA）
+// jy-build v33.7.0a
 // #545（换版后首访「加载不全」）：缓存账本一律**不带版号**。
 //   旧代三个名字是 ordinal-v<ver>-static∶-data，每次 bump 就是两个新账本，activate 再把旧的两本全删掉
 //   ＝**每换一次版本，缓存里那 3MB 代码件必然清零**；而入口引的两件又是内容寻址的新名字（也必然 miss）。
@@ -151,7 +151,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     await migrateIntoNewBooks();
-    // jy：新版 SW 激活时清空导航账本，避免旧 index 一直被送回（"怎么还是旧版"的根因）
+    // jy: 新版 activate 时清空导航账本，避免旧 index 一直被送回
     try {
       const nav = await caches.open(NAV_CACHE);
       const nks = await nav.keys();
@@ -368,8 +368,13 @@ async function navWithBundle(event) {
   return new Response('Offline', { status: 503 });
 }
 
+// #4818 四批：落账**等它真写完**。旧写法 nav.put(...) 发出去就不管（同步 return）——
+// UPD_PREFETCH 随后就回 DONE、页面立刻 reload，导航那一发可能跑在 put 前面读到旧页。
+// 返回 Promise 由 navVerSave await；其它调用方都经 navVerSave，不受影响。
 function saveNav(nav, key, res) {
-  try { nav.put(key, res.clone()); nav.put(navSibling(key), res.clone()); } catch (e) {}
+  try {
+    return Promise.all([nav.put(key, res.clone()), nav.put(navSibling(key), res.clone())]).catch(() => {});
+  } catch (e) { return Promise.resolve(); }
 }
 
 // 一页引的 dist 合并件版号（#614）：0＝这一页不是薄入口（没有可比的版号，比不了就一律放行）
@@ -394,7 +399,7 @@ async function navVerSave(nav, key, res, text) {
       if (nv && ov && nv < ov) return false;
     }
   } catch (e) {}
-  saveNav(nav, key, res);
+  await saveNav(nav, key, res);
   return true;
 }
 
@@ -416,6 +421,7 @@ async function syncNew(key, freshRes, refs, text) {
         if (!res || !res.ok) return false;
         return res.clone().text().then((t) => {
           if (t.length < SYNC_MIN) return false;   // 截断的不许落盘（mochi #134 同族）
+          if (!coreJsComplete(abs, t)) return false;   // #4806：核心主件没跑到底＝没下全，别落盘、也别当「成套」
           try { code.put(canon(abs), res); } catch (e) {}
           return true;
         });
@@ -430,19 +436,54 @@ async function syncNew(key, freshRes, refs, text) {
   _syncJob = null;
 }
 
+// BUGS #4806：核心合并件（dist/app.v<ver>.js）的完整性只认组装器追加在全文末尾的 __BOOT_OK__。
+// 这一族是**首屏的命根子**：截断／中途抛错的主件照样 responseEnd、照样过 50KB 那条长度闸，
+// 一旦被 codeCacheFirst／syncNew／UPD_PREFETCH 任何一处落进缓存，用户从此「每次打开都卡在开屏」，
+// 换 WiFi／流量／梯子都不会好（缓存里的那一份永远是残缺的）。三处落盘前都要过这一问。
+// ⚠ 版本门槛：标记是 v33.5.3 起才有的。这台设备的 SW 换成新版时，导航账本里完全可能还躺着一份
+//   能用的旧版入口（它引的 app.v33.4.x.js 合法但不带标记）——不设门槛会把合法旧件判成残缺、
+//   连旧版那一页一起打死。所以只问「版本 ≥ 首版带标记的那一版」的核心件。
+var BOOT_OK_FROM = [33, 5, 3];
+function needsBootMark(u) {
+  try {
+    var m = /\/dist\/app\.v(\d+)\.(\d+)\.(\d+)\.js$/.exec(new URL(u, self.registration.scope).pathname);
+    if (!m) return false;
+    var v = [+m[1], +m[2], +m[3]];
+    for (var i = 0; i < 3; i++) {
+      if (v[i] > BOOT_OK_FROM[i]) return true;
+      if (v[i] < BOOT_OK_FROM[i]) return false;
+    }
+    return true;
+  } catch (e) { return false; }
+}
+function coreJsComplete(u, text) {
+  return !needsBootMark(u) || String(text || '').indexOf('__BOOT_OK__') >= 0;
+}
+
 async function codeCacheFirst(request) {
   const key = canon(request.url);
   const code = await caches.open(CODE_CACHE);
   try {
     const cached = await code.match(key);
-    if (cached) return cached;
+    if (cached) {
+      // #4806 读侧自愈：旧 SW 可能已经把一份残缺主件落了盘。这一份命中就删掉、改走网络，
+      // 否则它会被原样喂给页面——用户那一屏连「载入没完成」都等不到。
+      // 只查带标记的那一版起（needsBootMark）：迁移窗口里合法的旧版主件照常放行。
+      if (needsBootMark(key)) {
+        const ct = await cached.clone().text();
+        if (!coreJsComplete(key, ct)) { try { await code.delete(key); } catch (e) {} }
+        else return cached;
+      } else return cached;
+    }
   } catch (e) {}
   try {
     const res = await fetch(request);
     if (res && res.ok) {
       const t = await res.clone().text();
       const minLen = /\/lazy\.v[^/]+\./.test(key) ? 8000 : SYNC_MIN;   // 分片本来就小：50KB 那条下限会把它们全判成截断
-      if (t.length >= minLen) { try { code.put(key, res.clone()); } catch (e) {} }
+      const complete = t.length >= minLen && coreJsComplete(key, t);
+      if (complete) { try { code.put(key, res.clone()); } catch (e) {} }
+      else if (!coreJsComplete(key, t)) return new Response('Incomplete', { status: 503 });   // #4806：残缺主件如实报失败，不喂给页面
       return res;
     }
   } catch (e) {}
@@ -519,35 +560,105 @@ self.addEventListener('message', (e) => {
   const data = e.data || {};
   if (data.type !== 'UPD_PREFETCH') return;
   const base = new URL('./', self.registration.scope).href;
-  const done = () => { try { if (e.source && e.source.postMessage) e.source.postMessage({ type: 'UPD_PREFETCH_DONE' }); } catch (x) {} };
+  // #4818（2026-12-06，用户「有的人虽然开屏是新版本，但是里面使用还没更新完整，使用还是旧版本」）：
+  // 旧写法无论成没成，拉完一律回一句不带内容的 UPD_PREFETCH_DONE——页面收到就重开。
+  // 弱网下只要有一件没落地，navWithBundle 的成套判定会兜回**旧页**＝屏上就是「刚说更新好了，进去还是旧的」。
+  // 现在回执带上真账：PROG＝{done,total,okN,failed,bytes,totalBytes}（逐件、150ms 合并），
+  // DONE＝{ok,okN,done,total,failed,bytes,totalBytes,failedNames}；ok:false 表示**核心件没齐**，
+  // 页面据此不重开、如实说「没下完」并把卡住的件名留给诊断。四批另加：字节进度 + 已入账的件不再重下。
+  const post = (msg) => { try { if (e.source && e.source.postMessage) e.source.postMessage(msg); } catch (x) {} };
   (async () => {
     const nav = await caches.open(NAV_CACHE);
     const code = await caches.open(CODE_CACHE);
-    const targets = [base + '?ts=' + Date.now(), base + 'index.html?ts=' + Date.now()];
+    const navTargets = [base + '?ts=' + Date.now(), base + 'index.html?ts=' + Date.now()];
     // #614：导航那两发带查询串＝绕开 github.io 那 10 分钟边缘缓存（canon 去查询串，账本键不变），
     // 否则「预取到的仍是边缘吐回来的上一版」会把这一条救命的通道也一起废掉。
+    let man = null;
     try {
-      const m = await fetch('./asset-manifest.json', { cache: 'reload' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      if (m && Array.isArray(m.files)) for (const f of m.files) targets.push(base + f);
-      if (m && Array.isArray(m.lazy)) for (const f of m.lazy) targets.push(base + f);   // 首屏 JS 分片：换版后第一次进那几页不再现下
-    } catch (x) {}
-    const grab = (u) => fetch(u, { cache: 'reload' }).then((res) => {
-      if (!res || !res.ok) return false;
+      man = await fetch('./asset-manifest.json', { cache: 'reload' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    } catch (x) { man = null; }
+    const coreList = (man && Array.isArray(man.files)) ? man.files.slice() : [];
+    const lazyList = (man && Array.isArray(man.lazy)) ? man.lazy.slice() : [];
+    const coreTargets = coreList.map((f) => base + f);
+    const lazyTargets = lazyList.map((f) => base + f);
+    const targets = navTargets.concat(coreTargets, lazyTargets);
+    // #4818 四批：真字节账。sizes 由组装器写进 asset-manifest.json（相对路径 → 字节数）；
+    // 老清单没有这张表＝totalBytes 0，页面退回「N/M 件」的老说法，不装懂。
+    const sizes = (man && man.sizes && typeof man.sizes === 'object') ? man.sizes : {};
+    const relOf = (u) => {
+      try {
+        const p = new URL(u, self.registration.scope).pathname.replace(/^\/+/, '');
+        return p || 'index.html';
+      } catch (x) { return ''; }
+    };
+    const sizeOf = (u) => { const n = Number(sizes[relOf(u)]); return isFinite(n) && n > 0 ? n : 0; };
+    const totalBytes = targets.reduce((a, u) => a + sizeOf(u), 0);
+    let done = 0, okN = 0, failN = 0, bytes = 0, lastPost = 0;
+    const okMap = {};
+    const failNames = [];
+    // 每件完成都回一次会打满桥（大件并发到齐时一秒几十条），150ms 合并一档；最后一发强制。
+    const tick = (force) => {
+      const now = Date.now();
+      if (!force && now - lastPost < 150) return;
+      lastPost = now;
+      post({ type: 'UPD_PREFETCH_PROG', done, total: targets.length, okN, failed: failN, bytes, totalBytes });
+    };
+    const isNavUrl = (u) => /\.html(\?|$)/.test(u) || /\/$/.test(new URL(u, self.registration.scope).pathname);
+    const grab = (u, isNav) => fetch(u, { cache: 'reload' }).then((res) => {
+      if (!res || !res.ok) return { ok: false, len: 0 };
+      // 真字节：优先读 Content-Length（部署侧都给），没有才退回文本长度（JS 字符串对中文是码元数，会略少）。
+      let _cl = 0;
+      try { _cl = Number(res.headers.get('Content-Length')) || 0; } catch (x) { _cl = 0; }
       // 完整性校验（mochi #134 同理）：把截断的新版固化进缓存＝用户永远卡残缺版。
       // #431 体积闸从 500KB 降到 50KB：入口从 2.7MB 单文件瘦成 ~0.25MB，旧阈值会把合法新入口误判成截断。
-      const isNav = /\.html(\?|$)/.test(u) || /\/$/.test(new URL(u, self.registration.scope).pathname);   // #614：带 ?ts= 的与根路径那一发都算导航页
       return res.clone().text().then(async (t) => {
-        if (t.length < SYNC_MIN) return false;
-        if (isNav && !/<\/html>\s*$/i.test(t.trim())) return false;
-        if (isNav) { await navVerSave(nav, canon(u), res, t); return true; }   // #614 与导航同一写手
+        // #4818 三批：分片本来就小（最小的 lstats 只有 ~10KB）——50KB 那条闸会把六七片合法分片
+        // 全判成截断＝每次更新都报 failed、那几页永远不预取。与 codeCacheFirst 同一把尺：分片 8KB 起算。
+        const minLen = /\/lazy\.v[^/]+\./.test(new URL(u, self.registration.scope).pathname) ? 8000 : SYNC_MIN;
+        if (t.length < minLen) return { ok: false, len: 0 };
+        if (!coreJsComplete(u, t)) return { ok: false, len: 0 };   // #4806：核心主件没收尾＝残缺，不许落盘（三处同一把尺）
+        if (isNav && !/<\/html>\s*$/i.test(t.trim())) return { ok: false, len: 0 };
+        if (isNav) { await navVerSave(nav, canon(u), res, t); return { ok: true, len: _cl || t.length }; }   // #614 与导航同一写手
         try { code.put(canon(u), res); } catch (x) {}
-        return true;
+        return { ok: true, len: _cl || t.length };
       });
-    }).catch(() => false);
+    }).catch(() => ({ ok: false, len: 0 }));
+    // #4818 四批：**已经在账本里的件不再重下**（文件名带版号＝内容寻址，同一 URL 的内容永不变化）。
+    // 弱网下点「再试一次」从「整包 5MB 重来」变成「只补缺的那几件」；正常更新也省掉重复件。
+    // 导航那两发仍强制走网络（要看线上最新那一页）；核心合并件跳过前先验长度/收尾标记，防旧 SW 留下的残件。
+    const runOne = async (u) => {
+      const isNav = isNavUrl(u);
+      if (!isNav) {
+        try {
+          const hit = await code.match(canon(u));
+          if (hit) {
+            const isCore = /\/dist\/app\.v[^/]+\.(?:css|js)$/.test(new URL(u, self.registration.scope).pathname);
+            let good = true;
+            if (isCore) {
+              const ct = await hit.clone().text();
+              good = ct.length >= SYNC_MIN && coreJsComplete(u, ct);
+            }
+            if (good) { done++; okN++; okMap[u] = true; bytes += sizeOf(u); tick(); return true; }
+          }
+        } catch (x) {}
+      }
+      const r = await grab(u, isNav);
+      done++;
+      if (r.ok) { okN++; okMap[u] = true; bytes += (r.len || sizeOf(u)); }
+      else { failN++; if (failNames.length < 5) failNames.push(relOf(u) || u); }
+      tick();
+      return r.ok;
+    };
     for (let i = 0; i < targets.length; i += 12) {
-      await Promise.allSettled(targets.slice(i, i + 12).map(grab));
+      await Promise.allSettled(targets.slice(i, i + 12).map(runOne));
     }
-  })().then(done).catch(done);
+    tick(true);
+    // 能不能重开只看核心那一套：入口（可任意一发）＋ 清单里的合并 css/js 全部真落地。
+    const navOk = navTargets.some((u) => okMap[u]);
+    const coreOk = coreTargets.length ? coreTargets.every((u) => okMap[u]) : true;
+    return { ok: navOk && coreOk, okN, done, total: targets.length, failed: failN, bytes, totalBytes, failedNames: failNames };
+  })().then((r) => post({ type: 'UPD_PREFETCH_DONE', ok: !!r.ok, okN: r.okN, done: r.done, total: r.total, failed: r.failed, bytes: r.bytes, totalBytes: r.totalBytes, failedNames: r.failedNames || [] }))
+    .catch(() => post({ type: 'UPD_PREFETCH_DONE', ok: false, okN: 0, done: 0, total: 0, failed: 0, bytes: 0, totalBytes: 0, failedNames: [] }));
 });
 
 // 首屏 JS 分片（dist/lazy.v<ver>.<组>.js）：页面 load 之后才由 js/sw-register.js 发一发 LAZY_PREFETCH，
