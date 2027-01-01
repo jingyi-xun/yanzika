@@ -1665,21 +1665,21 @@ svg.fl{display:block}
     save(); renderAll();
     toast('接到露水 +120 花露');
   }
-  /* ===== 关系成长 / 他的一角 / 他留的种子 ===== */
+  /* ===== 关系成长 / 他们一起种这片地 / 他留的种子 ===== */
   var REL_LV = [
-    {lv: 1, name: '一角', need: 0, desc: '一株花、一张字条'},
-    {lv: 2, name: '半角院子', need: 6, desc: '两块地、字条两行'},
-    {lv: 3, name: '半片院子', need: 16, desc: '三块地、字条三行'}
+    {lv: 1, name: '搭把手', need: 0, desc: '有空就下地帮一次'},
+    {lv: 2, name: '半个园丁', need: 6, desc: '来得更勤，一天多干两回'},
+    {lv: 3, name: '一起守着院子', need: 16, desc: '几乎天天在地里'}
   ];
   var TA_NOTES = [
     '今天风大，别站在窗边太久。',
     '你上次说累，我记着。今天也别硬撑。',
     '花我替你收了一枝，放你桌上了。',
-    '这块地我种着，你路过时看一眼就好。',
     '土有点干，我没浇太狠——你也是这样，别一下子把自己浇透。',
     '我在这儿。你忙你的，不用回。',
     '开花了，颜色挑的是你上次说好看的那种。',
-    '别总低头看手机，脖子会疼。'
+    '别总低头看手机，脖子会疼。',
+    '地我看过一圈了，没什么事，你去歇着。'
   ];
   var TA_NOTES2 = [
     '你早上出门前那声「我走了」，我听见了。',
@@ -1689,7 +1689,7 @@ svg.fl{display:block}
     '我把水壶放回原位了，你不用找。'
   ];
   var TA_NOTES3 = [
-    '院子扩了点，以后你回来能坐的地方就多一些。',
+    '院子被我俩收拾得挺像样了，你回来坐着就行。',
     '你在我这儿，不用表现得好。',
     '我记着你所有说过的小事，怕你忘了有人记得。'
   ];
@@ -1700,8 +1700,22 @@ svg.fl{display:block}
     '这花开得快，等的时间短，你能早点看见。',
     '花名好听，念起来像你说话的样子。'
   ];
+  var TA_SAY = {
+    water: ['一垄一垄浇过去，水壶提了两趟', '把水浇了一遍，土是湿的，别再惦记着浇'],
+    pest: ['叶背都翻看过了，虫捏掉了', '清了一轮虫，包虫的纸搁在地头'],
+    trim: ['给长得太高的几株打了顶，剪下来的枝叶在篮子里', '修了一遍枝，风能穿过去了'],
+    harvest: ['熟了的都收了，摆在你窗台上', '替你收了熟的那几株，一朵没落下'],
+    plant: ['把空着的地方补上了，种子是从你仓里挑的', '随手种了几株，等它自己长']
+  };
+  var TA_KIND_NAME = {water: '浇水', pest: '除虫', trim: '打顶', harvest: '收花', plant: '补种'};
 
-  function taWho(){ var n = taNames(); return (n && n[0]) || ''; }
+  function taAll(){
+    var n = [];
+    try { n = taNames() || []; } catch (e) { n = []; }
+    if (!n.length) n = ['TA'];
+    return n;
+  }
+  function taWho(){ var n = taAll(); return n[0] || ''; }
   function taDayKey(){ return todayKey(); }
   function relState(){
     if (!S.rel || typeof S.rel !== 'object') S.rel = {acts: 0, days: [], since: Date.now()};
@@ -1735,59 +1749,149 @@ svg.fl{display:block}
     return {acts: a, cur: info, next: next, days: relState().days.length};
   }
 
-  function ensureCorner(){
-    if (!S.corner || typeof S.corner !== 'object') S.corner = {};
-    var c = S.corner;
-    if (!Array.isArray(c.plots)) {
-      c.plots = [];
-      if (c.seed) c.plots.push({seed: c.seed, plantedAt: c.plantedAt || Date.now(), note: c.note || '', noteAt: c.noteAt || 0});
-      delete c.seed; delete c.plantedAt; delete c.note; delete c.noteAt;
-    }
-    if (!Array.isArray(c.log)) c.log = [];
-    var want = relLv();
-    while (c.plots.length < want) c.plots.push({seed: '', plantedAt: 0, note: '', noteAt: 0});
-    c.plots.forEach(function(pp){
-      if (!pp || typeof pp !== 'object') return;
-      if (!pp.seed) {
-        var pool = F.filter(function(f){ return !f.kind; });
-        var sd = pool[Math.floor(Math.random() * pool.length)];
-        pp.seed = sd.id; pp.plantedAt = Date.now(); pp.note = ''; pp.noteAt = 0;
-        c.log.push({t: Date.now(), s: '他在花圃角落种下一株' + sd.name});
-      }
-    });
-    return c;
+  /* 他们在花园里的记录：不分地，谁有空谁来，整片地都能动 */
+  function taWorkState(){
+    if (!S.taWork || typeof S.taWork !== 'object') S.taWork = {};
+    var w = S.taWork;
+    if (!Array.isArray(w.log)) w.log = [];
+    if (!Array.isArray(w.notes)) w.notes = [];
+    if (!w.cd || typeof w.cd !== 'object') w.cd = {};
+    if (typeof w.done !== 'number') w.done = 0;
+    if (typeof w.turn !== 'number') w.turn = 0;
+    if (typeof w.at !== 'number') w.at = 0;
+    var d = todayKey();
+    if (w.day !== d) { w.day = d; w.done = 0; w.cd = {}; }
+    return w;
   }
-  function cornerPlot(pp){
-    return {seed: pp.seed, plantedAt: pp.plantedAt, wateredAt: Date.now() - 60 * 1000,
-            light: 'any', fat: 0, trim: 1, strong: 1};
-  }
-  function cornerNoteLines(){
+  function taQuota(){ var lv = relLv(); return lv >= 3 ? 9 : (lv >= 2 ? 6 : 4); }
+  function taNoteLine(){
     var lv = relLv(), out = [TA_NOTES[Math.floor(Math.random() * TA_NOTES.length)]];
     if (lv >= 2) out.push(TA_NOTES2[Math.floor(Math.random() * TA_NOTES2.length)]);
     if (lv >= 3) out.push(TA_NOTES3[Math.floor(Math.random() * TA_NOTES3.length)]);
     return out.join('\n');
   }
-  function cornerSync(){
-    var c = ensureCorner(), said = false;
-    c.plots.forEach(function(pp){
-      if (!pp || !pp.seed) return;
-      var cc = calc(cornerPlot(pp), Date.now());
-      if (cc.ratio >= 1 && !pp.note) {
-        var nm = (BYID[pp.seed] || {}).name || '花';
-        pp.note = cornerNoteLines();
-        pp.noteAt = Date.now();
-        c.log.push({t: Date.now(), s: '他收了角落那株' + nm + '，留了一张字条'});
-        relAct(1);
-        if (!said) { toast('他收了角落那株花，留了张字条'); said = true; }
+
+  /* 真正动手：整片地（0 ~ 已开垦的地块）都算，不是他那一块 */
+  function taWork(kind, who){
+    var now = Date.now(), n = 0, gain = 0, i, p, c;
+    var land = (S.land || 0);
+    if (kind === 'water') {
+      for (i = 0; i < land; i++) {
+        p = S.plots[i]; if (!p) continue;
+        c = calc(p, now);
+        if (c.dead || c.water >= 99.5) continue;
+        p.wateredAt = now; n++;
       }
-      if (pp.note && Date.now() - pp.noteAt > 8 * 3600 * 1000) {
-        pp.seed = ''; pp.plantedAt = 0; pp.note = ''; pp.noteAt = 0;
+      if (n) bump('water', n);
+    } else if (kind === 'pest') {
+      for (i = 0; i < land; i++) {
+        p = S.plots[i]; if (!p) continue;
+        if (p.pest || p.disease) { p.pest = 0; p.disease = 0; n++; }
       }
-    });
-    if (c.log.length > 40) c.log = c.log.slice(-40);
-    ensureCorner();
+    } else if (kind === 'trim') {
+      for (i = 0; i < land; i++) {
+        p = S.plots[i]; if (!p) continue;
+        c = calc(p, now);
+        if (c.dead || c.ratio >= 1 || p.trim) continue;
+        p.trim = 1; n++;
+      }
+    } else if (kind === 'harvest') {
+      for (i = 0; i < land; i++) {
+        p = S.plots[i]; if (!p) continue;
+        if (!calc(p, now).ripe) continue;
+        if (harvest(i, true)) { n++; }
+      }
+      if (n) bump('harvest', n);
+    } else if (kind === 'plant') {
+      var free = [];
+      for (i = 0; i < land; i++) if (!S.plots[i]) free.push(i);
+      if (free.length) {
+        var pool = [];
+        Object.keys(S.bag || {}).forEach(function(k){
+          if ((S.bag[k] || 0) > 0 && BYID[k] && !(BYID[k].season && BYID[k].season !== seasonOf())) pool.push(k);
+        });
+        var useMine = pool.length > 0;
+        var want = Math.min(free.length, 2);
+        for (var k2 = 0; k2 < want; k2++) {
+          var sid = null;
+          if (useMine) { sid = pool[Math.floor(Math.random() * pool.length)]; }
+          else {
+            var fl = F.filter(function(f){ return f.price && f.kind !== 'p' && f.kind !== 's'; });
+            sid = fl[Math.floor(Math.random() * fl.length)].id;
+          }
+          if (!sid || !BYID[sid]) break;
+          if (useMine) { S.bag[sid] = (S.bag[sid] || 0) - 1; if (!S.bag[sid]) delete S.bag[sid]; }
+          if (!S.fatigue) S.fatigue = [];
+          if (!S.lastSeed) S.lastSeed = {};
+          S.plots[free[k2]] = {seed: sid, plantedAt: now, wateredAt: now, fert: 0, hyb: 0,
+            soil: (S.soil && S.soil[free[k2]]) || 0, round: 1, light: lightOf(free[k2]),
+            fat: (S.fatigue[free[k2]] || 0), trim: 0, disease: 0, strong: 0};
+          S.fatigue[free[k2]] = 0; S.lastSeed[free[k2]] = sid;
+          n++;
+        }
+      }
+    }
+    if (n) relAct(1);
+    return n;
+  }
+
+  function taWorkLog(kind, who, n){
+    var w = taWorkState();
+    var say = (TA_SAY[kind] || ['下地转了一圈'])[Math.floor(Math.random() * 2)] || '';
+    w.log.push({t: Date.now(), s: who + ' ' + say + '（' + TA_KIND_NAME[kind] + ' ' + n + ' 块）'});
+    if (w.log.length > 40) w.log = w.log.slice(-40);
+    if (kind === 'harvest' || kind === 'plant') {
+      if (Math.random() < (relLv() >= 2 ? 0.6 : 0.35)) {
+        w.notes.unshift({who: who, text: taNoteLine(), t: Date.now()});
+        if (w.notes.length > 6) w.notes.length = 6;
+      }
+    }
+    return w;
+  }
+
+  /* 手动：点一下，他俩轮流下地干活，整片地都能动 */
+  function taWorkGo(kind){
+    var w = taWorkState(), now = Date.now();
+    if (now - (w.cd[kind] || 0) < 12000) { toast('刚干完，先歇一会儿'); return; }
+    var names = taAll();
+    w.turn = (w.turn || 0) + 1;
+    var who = names[w.turn % names.length] || 'TA';
+    var n = taWork(kind, who);
+    if (!n) {
+      var none = {water: '地里都是湿的', pest: '没有虫', trim: '没有要打顶的', harvest: '还没有熟的', plant: '没有空地（或没种子）'};
+      toast(none[kind] || '这活儿现在没有');
+      return;
+    }
+    w.cd[kind] = now;
+    w.done = (w.done || 0) + 1;
+    w.at = now;
+    taWorkLog(kind, who, n);
+    save(); renderAll();
+    toast(who + '替你' + TA_KIND_NAME[kind] + '了 ' + n + ' 块');
+  }
+
+  /* 自动：他们不等你叫，隔一阵自己下地干一件 */
+  function taAutoTick(){
+    var w = taWorkState(), now = Date.now();
+    if (now - (w.at || 0) < 22 * 60 * 1000) return;
+    if ((w.done || 0) >= taQuota()) return;
+    var kinds = ['water', 'harvest', 'pest', 'trim', 'plant'];
+    var names = taAll();
+    var who = names[Math.floor(Math.random() * names.length)] || 'TA';
+    var kind = kinds[Math.floor(Math.random() * kinds.length)];
+    var n = taWork(kind, who);
+    w.at = now;
+    if (!n) { save(); return; }
+    w.done = (w.done || 0) + 1;
+    taWorkLog(kind, who, n);
     save();
-    return c;
+    renderAll();
+    var line = who + '自己下地' + TA_KIND_NAME[kind] + '了 ' + n + ' 块';
+    if (Math.random() < 0.5 && who) {
+      var f = flowerNote(who, '（' + line + '，你要不要去看看）');
+      if (f) toast(line + ' · 他在聊天里说了句');
+      else toast(line);
+    } else toast(line);
   }
 
   /* 他特意留的一颗种子（每天一颗，收下进背包） */
@@ -1818,86 +1922,36 @@ svg.fl{display:block}
     toast('收下了「' + ((BYID[s.id] || {}).name || '种子') + '」，在仓库里');
   }
 
-  function taHelp(kind){
-    var c = ensureCorner();
-    var d = taDayKey();
-    if (!S.taHelp || S.taHelp.day !== d) S.taHelp = {day: d, water: 0, pest: 0, trim: 0};
-    if (S.taHelp[kind]) { toast('今天这事他已经替你做过了'); return; }
-    var n = 0, label = '';
-    if (kind === 'water') {
-      label = '浇水';
-      S.plots.forEach(function(pp){
-        if (!pp || !pp.seed) return;
-        var cc = calc(pp, Date.now());
-        if (cc.dead) return;
-        if (cc.water < 70) { pp.wateredAt = Date.now(); n++; }
-      });
-    } else if (kind === 'pest') {
-      label = '除虫';
-      S.plots.forEach(function(pp){ if (pp && pp.pest) { pp.pest = false; n++; } });
-    } else {
-      label = '打顶';
-      S.plots.forEach(function(pp){
-        if (!pp || !pp.seed || pp.trim) return;
-        var cc = calc(pp, Date.now());
-        if (cc.dead || cc.ratio >= 1) return;
-        pp.trim = true; n++;
-      });
-    }
-    if (!n) { toast('今天没有需要' + label + '的地，这次不算他用过'); return; }
-    S.taHelp[kind] = 1;
-    relAct(1);
-    c.log.push({t: Date.now(), s: '他替你' + label + '（' + n + ' 块）'});
-    save(); renderAll();
-    var who = taWho();
-    var line = kind === 'water' ? ('（他刚替我把 ' + n + ' 块地浇了，水壶还搁在门边）')
-      : (kind === 'pest' ? ('（他把 ' + n + ' 块地的虫清了，手上还沾着土）')
-      : ('（他替我给 ' + n + ' 株打了顶，剪下来的枝叶收在小篮里）'));
-    if (who && flowerNote(who, line)) toast('他' + label + '了 ' + n + ' 块，去聊天看看他说什么');
-    else toast('他' + label + '了 ' + n + ' 块');
-  }
-
   function renderTaCorner(){
     var box = document.getElementById('taCorner');
     if (!box) return;
-    var c = cornerSync();
-    var who = taWho() || '他';
+    try { taAutoTick(); } catch (e) {}
+    var w = taWorkState();
+    var names = taAll();
+    var whoLine = names.join('、');
     var ri = relInfo();
     var seedGift = taSeedNow();
     var gsd = BYID[seedGift.id] || {name: '种子', color: '#cfc6b4', petals: 5};
-    var cells = c.plots.map(function(pp){
-      if (!pp || !pp.seed) return '';
-      var cc = calc(cornerPlot(pp), Date.now());
-      var sd = BYID[pp.seed] || {name: '花', color: '#e9a0a8', petals: 6};
-      var st = pp.note ? '他收过了' : (cc.ratio >= 1 ? '开好了，等他收' : (stageName(cc.ratio) + ' · 还需 ' + fmtLeft(cc.left)));
-      return '<div style="background:#faf7f0;border-radius:10px;padding:8px 9px;color:#5c574d">'
-        + '<div style="display:flex;align-items:center;gap:6px">' + svgFlower(sd.color, sd.petals, 26)
-        + '<div style="font-size:12px;min-width:0;color:#4f4a41;font-weight:600">' + sd.name + '</div></div>'
-        + '<div class="bar" style="margin-top:6px"><i style="width:' + Math.round(pp.note ? 100 : cc.ratio * 100) + '%"></i></div>'
-        + '<div style="font-size:10.5px;color:#9a948a;margin-top:4px;line-height:1.4">' + st + '</div></div>';
+
+    var notes = (w.notes || []).slice(0, 2).map(function(n){
+      return '<div style="margin-top:7px;font-size:12px;color:#5f5a51;background:#f3efe6;border-radius:8px;padding:8px 10px;white-space:pre-line;line-height:1.65">'
+        + '<span style="color:#9a948a">' + n.who + '：</span>「' + n.text + '」</div>';
     }).join('');
 
-    var notes = c.plots.filter(function(pp){ return pp && pp.note; })
-      .sort(function(a, b){ return b.noteAt - a.noteAt; }).slice(0, 2)
-      .map(function(pp){
-        return '<div style="margin-top:7px;font-size:12px;color:#5f5a51;background:#f3efe6;border-radius:8px;padding:8px 10px;white-space:pre-line;line-height:1.65">'
-          + '「' + pp.note + '」</div>';
-      }).join('');
-
-    var log = (c.log || []).slice(-3).reverse().map(function(e){
+    var log = (w.log || []).slice(-4).reverse().map(function(e){
       var d0 = new Date(e.t);
       return (d0.getMonth() + 1) + '-' + d0.getDate() + ' ' + e.s;
     }).join('<br>');
 
     var relLine = ri.next
-      ? ('相处 ' + ri.days + ' 天 · 再 ' + (ri.next.need - ri.acts) + ' 次，院子会再长一块')
-      : ('相处 ' + ri.days + ' 天 · 已经是他半个院子了');
+      ? ('相处 ' + ri.days + ' 天 · 再 ' + (ri.next.need - ri.acts) + ' 次，他们会来得更勤')
+      : ('相处 ' + ri.days + ' 天 · 已经在和你一起守这片院子了');
 
     box.innerHTML = '<div class="card" style="padding:13px">'
-      + '<div style="display:flex;align-items:baseline;gap:6px"><b style="font-size:13.5px">他的一角</b>'
-      + '<span style="font-size:11px;color:#9a948a">' + who + '的 · ' + ri.cur.name + '</span></div>'
-      + '<div style="font-size:11px;color:#a9a294;margin-top:4px">' + relLine + '</div>'
-      + '<div style="display:grid;grid-template-columns:repeat(' + Math.min(3, c.plots.length) + ',1fr);gap:7px;margin-top:10px">' + cells + '</div>'
+      + '<div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap"><b style="font-size:13.5px">他们也在种这片地</b>'
+      + '<span style="font-size:11px;color:#9a948a">' + whoLine + ' · ' + ri.cur.name + '</span></div>'
+      + '<div style="font-size:11px;color:#a9a294;margin-top:4px;line-height:1.6">' + relLine
+      + '<br>整片地他们都进得来：种、浇、除虫、打顶、收花都能替你做。今天已经动了 ' + (w.done || 0) + '/' + taQuota() + ' 回。</div>'
       + notes
       + '<div style="margin-top:10px;display:flex;align-items:center;gap:8px;background:#f7f3e9;border-radius:10px;padding:8px 10px;color:#5c574d">'
       + svgFlower(gsd.color, gsd.petals, 26)
@@ -1908,9 +1962,11 @@ svg.fl{display:block}
       + '</div>'
       + '<div style="margin-top:9px;font-size:11px;color:#9a948a;line-height:1.7">' + (log || '这几天还没什么动静') + '</div>'
       + '<div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:10px">'
-      + '<button class="buy" data-tac="water">让他浇水</button>'
-      + '<button class="buy" data-tac="pest">让他除虫</button>'
-      + '<button class="buy" data-tac="trim">让他修枝</button>'
+      + '<button class="buy" data-tac="water">让他们浇水</button>'
+      + '<button class="buy" data-tac="pest">让他们除虫</button>'
+      + '<button class="buy" data-tac="trim">让他们打顶</button>'
+      + '<button class="buy" data-tac="harvest">让他们收熟花</button>'
+      + '<button class="buy" data-tac="plant">帮我补种</button>'
       + '<button class="buy" data-tac="chat" style="background:#e7e2d6;color:#5c574d">去聊天</button></div></div>';
   }
 
@@ -2144,7 +2200,7 @@ svg.fl{display:block}
       if (k === 'chat') { var w = taWho(); if (w) goChat(w); else toast('还没和谁聊过，先去主页聊一句'); return; }
       if (k === 'seed') { taSeedTake(); return; }
       if (k === 'cat' || k === 'fly' || k.indexOf('bird') === 0) { petAct(k); return; }
-      taHelp(k);
+      taWorkGo(k);
     }, true);
   })();
 

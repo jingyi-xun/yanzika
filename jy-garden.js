@@ -4,7 +4,7 @@
   if (window.__jyGarden) return;
   window.__jyGarden = 1;
 
-  var URL = 'garden.html';
+  var URL = 'garden.html?v=2';
 
   function boot() {
     if (!document.body) return setTimeout(boot, 200);
@@ -37,3 +37,4 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
+
